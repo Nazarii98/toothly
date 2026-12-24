@@ -2,8 +2,10 @@ import React from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassModal } from "./GlassModal";
+import { StatusDot } from "./StatusDot";
 import { useAppTheme } from "../theme";
 import type { StatusMaps } from "../types";
+import { UNKNOWN_COLOR } from "../utils/colors";
 import { useTranslation } from "react-i18next";
 
 type Props = {
@@ -15,7 +17,8 @@ type Props = {
   onSelect: (value: string) => void;
   onManage?: () => void;
   manageLabel?: string;
-  showEmpty?: boolean;
+  /** Off for anything but tooth states: only they have a colour. */
+  showColors?: boolean;
 };
 
 export function StatusPickerModal({
@@ -27,13 +30,10 @@ export function StatusPickerModal({
   onSelect,
   onManage,
   manageLabel,
-  showEmpty = true,
+  showColors = true,
 }: Props) {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
-  const options: [string, string][] = showEmpty
-    ? [["", t("tooth.noStatus")], ...maps.options]
-    : maps.options;
 
   return (
     <GlassModal visible={visible} onClose={onClose}>
@@ -52,10 +52,12 @@ export function StatusPickerModal({
         contentContainerStyle={styles.list}
         alwaysBounceVertical={false}
       >
-        {options.map(([value, label]) => {
+        {maps.options.map(([value, label]) => {
           const isSelected = (selected ?? "") === value;
           const color =
-            value === "" ? "#999" : (maps.borderColors[value] ?? "#999");
+            value === ""
+              ? undefined
+              : (maps.borderColors[value] ?? UNKNOWN_COLOR);
           return (
             <Pressable
               key={value || "empty"}
@@ -68,7 +70,7 @@ export function StatusPickerModal({
               accessibilityRole="radio"
               accessibilityState={{ checked: isSelected }}
             >
-              <View style={[styles.dot, { backgroundColor: color }]} />
+              {showColors && <StatusDot color={color} />}
               <Text
                 style={[
                   styles.label,
@@ -149,11 +151,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 16,
     gap: 12,
-  },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
   },
   label: {
     flex: 1,

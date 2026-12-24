@@ -13,7 +13,7 @@ export const LANGUAGES = [
   { code: "la", label: "Latina", flag: "🏛️" },
 ] as const;
 
-export type LanguageCode = (typeof LANGUAGES)[number]["code"];
+type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 const STORAGE_KEY = "@toothly_language";
 

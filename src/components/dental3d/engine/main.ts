@@ -20,6 +20,10 @@ let controller: ChartController | null = null;
 /** Received before the model was ready. */
 let pending: ChartState = {};
 
+/** The edges of the page fade into this colour. */
+const setPageColor = (color: string) =>
+  document.documentElement.style.setProperty("--background", color);
+
 function apply(state: ChartState) {
   if (!controller) {
     const known = pending.modelUrl;
@@ -27,6 +31,7 @@ function apply(state: ChartState) {
     if (pending.modelUrl && !known) start(pending.modelUrl).catch(fail);
     return;
   }
+  if (state.colors) setPageColor(state.colors.background);
   if (state.maxPixelRatio) controller.setMaxPixelRatio(state.maxPixelRatio);
   if (state.reduceMotion !== undefined) {
     controller.reduceMotion = state.reduceMotion;
@@ -57,13 +62,24 @@ function load(url: string): Promise<ArrayBuffer> {
 async function start(modelUrl: string) {
   const model = parseGlb(new Uint8Array(await load(modelUrl)));
   const canvas = document.querySelector("canvas")!;
+  const edges = {
+    top: document.getElementById("top")!,
+    bottom: document.getElementById("bottom")!,
+  };
   const scene = new DentalScene(canvas, model);
   const next = new ChartController(scene, {
     onSelect: (tooth) => send({ type: "select", tooth }),
     onFirstFrame: () => send({ type: "ready" }),
+    onOverflow: ({ top, bottom }) => {
+      edges.top.style.opacity = String(top);
+      edges.bottom.style.opacity = String(bottom);
+    },
     onPresetChange: (preset) => send({ type: "preset", preset }),
   });
-  if (pending.colors) scene.setColors(pending.colors);
+  if (pending.colors) {
+    scene.setColors(pending.colors);
+    setPageColor(pending.colors.background);
+  }
   if (pending.teeth) scene.setTeeth(pending.teeth, false);
   controller = next;
   const { colors, teeth, ...rest } = pending;

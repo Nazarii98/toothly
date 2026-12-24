@@ -29,8 +29,8 @@ export default function TabLayout() {
 
       <NativeTabs.Trigger name="history">
         <Icon
-          sf={{ default: "calendar", selected: "calendar" }}
-          androidSrc={<VectorIcon family={Ionicons} name="calendar" />}
+          sf={{ default: "clock", selected: "clock.fill" }}
+          androidSrc={<VectorIcon family={Ionicons} name="time" />}
         />
         <Label>{t("tabs.history")}</Label>
       </NativeTabs.Trigger>

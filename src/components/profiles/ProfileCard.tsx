@@ -8,8 +8,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../../theme";
+import { cardSurface, useAppTheme } from "../../theme";
 import type { Profile } from "../../store/profileStore";
+import { EDITOR_COLOR } from "../../utils/colors";
 
 export type ProfileAction = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -37,7 +38,7 @@ export function ProfileCard({
   const { colors } = useAppTheme();
   const isShared = !!profile.role && profile.role !== "owner";
   const isEditor = profile.role === "editor";
-  const roleColor = isEditor ? "#FF9800" : colors.textTertiary;
+  const roleColor = isEditor ? EDITOR_COLOR : colors.textTertiary;
   const roleLabel = isEditor
     ? t("profiles.editorBadge")
     : t("profiles.viewerBadge");
@@ -48,7 +49,7 @@ export function ProfileCard({
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.card, shadowColor: colors.shadow },
+        cardSurface(colors),
         active && {
           backgroundColor: colors.accentBg,
           borderColor: colors.accent,
@@ -96,7 +97,12 @@ export function ProfileCard({
             <View
               style={[styles.roleBadge, { backgroundColor: roleColor + "18" }]}
             >
-              <Text style={[styles.roleText, { color: roleColor }]}>
+              <Text
+                style={[
+                  styles.roleText,
+                  { color: isEditor ? colors.text : colors.textSecondary },
+                ]}
+              >
                 {roleLabel}
               </Text>
             </View>
@@ -147,10 +153,6 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     padding: 14,
     gap: 12,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   select: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: {

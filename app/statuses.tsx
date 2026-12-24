@@ -19,16 +19,14 @@ import {
   addCustomGlobalCategory,
   deleteCustomGlobalCategory,
 } from "../src/store/teethStore";
-import {
-  STATUS_LABELS,
-  TOOTH_CATEGORY_LABELS,
-  GLOBAL_PROCEDURE_TYPES,
-  countCustomUsage,
-} from "../src/types";
-import type { CustomCategory, StatusMaps } from "../src/types";
+import { countCustomUsage, HEALTHY_STATUS } from "../src/types";
+import type { CustomCategory } from "../src/types";
 import { RecordPlaceholder } from "../src/components/RecordForm";
+import { StatusDot } from "../src/components/StatusDot";
+import { markColorOn, UNKNOWN_COLOR } from "../src/utils/colors";
 import { saveInBackground } from "../src/utils/saveInBackground";
-import { useAppTheme } from "../src/theme";
+import { offeredCategories } from "../src/utils/toothRecords";
+import { cardSurface, useAppTheme } from "../src/theme";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { useTranslation } from "react-i18next";
 
@@ -56,10 +54,14 @@ const MAX_LABEL_LENGTH = 40;
 type Section = {
   kind: "status" | "toothCategory" | "globalCategory";
   title: string;
-  builtinIds: string[];
+  hint: string;
+  example: string;
+  /** What can be chosen in a form, built-in items first. */
+  options: [string, string][];
   /** Every known item, archived ones included. */
   custom: CustomCategory[];
-  maps: StatusMaps;
+  /** Names that a new item must not repeat. */
+  taken: string[];
   deleteTitle: string;
   add: (item: { label: string; color: string }) => Promise<unknown>;
   remove: (id: string) => Promise<void>;
@@ -95,13 +97,25 @@ export default function ManageStatusesScreen() {
     );
   }
 
+  const visits = offeredCategories(toothCategoryMaps);
+  const names = (options: [string, string][]) =>
+    options.map(([, label]) => label);
+  // Both lists are shown together in the form of a tooth record.
+  const toothNames = [
+    ...names(statusMaps.options),
+    ...names(visits),
+    statusMaps.labels[HEALTHY_STATUS],
+  ];
+
   const sections: Section[] = [
     {
       kind: "status",
       title: t("statuses.toothStatuses"),
-      builtinIds: Object.keys(STATUS_LABELS),
+      hint: t("statuses.toothStatusesHint"),
+      example: t("statuses.examplePlaceholder"),
+      options: statusMaps.options,
+      taken: toothNames,
       custom: data.customStatuses,
-      maps: statusMaps,
       deleteTitle: t("statuses.deleteTitle"),
       add: addCustomStatus,
       remove: deleteCustomStatus,
@@ -109,9 +123,11 @@ export default function ManageStatusesScreen() {
     {
       kind: "toothCategory",
       title: t("statuses.toothCategories"),
-      builtinIds: Object.keys(TOOTH_CATEGORY_LABELS),
+      hint: t("statuses.toothCategoriesHint"),
+      example: t("statuses.exampleVisit"),
+      options: visits,
+      taken: toothNames,
       custom: data.customToothCategories,
-      maps: toothCategoryMaps,
       deleteTitle: t("statuses.deleteCategory"),
       add: addCustomToothCategory,
       remove: deleteCustomToothCategory,
@@ -119,9 +135,11 @@ export default function ManageStatusesScreen() {
     {
       kind: "globalCategory",
       title: t("statuses.globalCategories"),
-      builtinIds: Object.keys(GLOBAL_PROCEDURE_TYPES),
+      hint: t("statuses.globalCategoriesHint"),
+      example: t("statuses.exampleProcedure"),
+      options: globalCategoryMaps.options,
+      taken: names(globalCategoryMaps.options),
       custom: data.customGlobalCategories,
-      maps: globalCategoryMaps,
       deleteTitle: t("statuses.deleteCategory"),
       add: addCustomGlobalCategory,
       remove: deleteCustomGlobalCategory,
@@ -147,16 +165,18 @@ export default function ManageStatusesScreen() {
       Alert.alert(t("statuses.enterName"));
       return;
     }
-    // options = built-in and custom items that are still offered, not archived
-    const taken = section.maps.options.some(
-      ([, existing]) => normalize(existing) === normalize(label),
-    );
-    if (taken) {
+    if (section.taken.some((name) => normalize(name) === normalize(label))) {
       Alert.alert(t("statuses.duplicateName"));
       return;
     }
     submitted.current = true;
-    saveInBackground(section.add({ label, color: formColor }));
+    saveInBackground(
+      section.add({
+        label,
+        // Only states have a colour, but the stored field is required.
+        color: section.kind === "status" ? formColor : UNKNOWN_COLOR,
+      }),
+    );
     closeAdd();
   };
 
@@ -197,7 +217,7 @@ export default function ManageStatusesScreen() {
             color: colors.text,
           },
         ]}
-        placeholder={t("statuses.examplePlaceholder")}
+        placeholder={section.example}
         accessibilityLabel={t("statuses.nameLabel")}
         value={formLabel}
         onChangeText={setFormLabel}
@@ -207,31 +227,35 @@ export default function ManageStatusesScreen() {
         autoCorrect={false}
         returnKeyType="done"
       />
-      <Text style={[styles.formLabel, { color: colors.text }]}>
-        {t("statuses.colorLabelFull")}
-      </Text>
-      <View style={styles.colorGrid}>
-        {PRESET_COLORS.map((c, i) => (
-          <Pressable
-            key={c}
-            onPress={() => setFormColor(c)}
-            hitSlop={5}
-            accessibilityRole="radio"
-            accessibilityLabel={t("statuses.colorOption", { n: i + 1 })}
-            accessibilityState={{ checked: formColor === c }}
-            style={[
-              styles.colorOption,
-              { backgroundColor: c },
-              formColor === c && styles.colorOptionSelected,
-              formColor === c && { borderColor: colors.text },
-            ]}
-          >
-            {formColor === c && (
-              <Ionicons name="checkmark" size={16} color={colors.white} />
-            )}
-          </Pressable>
-        ))}
-      </View>
+      {section.kind === "status" && (
+        <>
+          <Text style={[styles.formLabel, { color: colors.text }]}>
+            {t("statuses.colorLabelFull")}
+          </Text>
+          <View style={styles.colorGrid}>
+            {PRESET_COLORS.map((c, i) => (
+              <Pressable
+                key={c}
+                onPress={() => setFormColor(c)}
+                hitSlop={5}
+                accessibilityRole="radio"
+                accessibilityLabel={t("statuses.colorOption", { n: i + 1 })}
+                accessibilityState={{ checked: formColor === c }}
+                style={[
+                  styles.colorOption,
+                  { backgroundColor: c },
+                  formColor === c && styles.colorOptionSelected,
+                  formColor === c && { borderColor: colors.text },
+                ]}
+              >
+                {formColor === c && (
+                  <Ionicons name="checkmark" size={16} color={markColorOn(c)} />
+                )}
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
       <View style={styles.formActions}>
         <Pressable
           onPress={closeAdd}
@@ -261,22 +285,15 @@ export default function ManageStatusesScreen() {
 
   const renderSection = (section: Section) => {
     const adding = canEdit && addingKind === section.kind;
-    const custom = section.custom.filter((c) => !c.archived);
     return (
-      <View
-        key={section.kind}
-        style={[
-          styles.card,
-          { backgroundColor: colors.card, shadowColor: colors.shadow },
-        ]}
-      >
+      <View key={section.kind} style={[styles.card, cardSurface(colors)]}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleCol}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {section.title}
             </Text>
             <Text style={[styles.sectionHint, { color: colors.textTertiary }]}>
-              {t("statuses.defaultStatuses")}
+              {section.hint}
             </Text>
           </View>
           {canEdit && !adding && (
@@ -290,54 +307,44 @@ export default function ManageStatusesScreen() {
             </Pressable>
           )}
         </View>
-        {section.builtinIds.map((id) => (
-          <View
-            key={id}
-            style={[styles.row, { borderBottomColor: colors.border }]}
-          >
+        {section.options.map(([id, label]) => {
+          const custom = section.custom.find((c) => c.id === id);
+          return (
             <View
-              style={[
-                styles.dot,
-                { backgroundColor: section.maps.borderColors[id] },
-              ]}
-            />
-            <Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
-              {section.maps.labels[id]}
-            </Text>
-          </View>
-        ))}
-        {custom.map((item) => (
-          <View
-            key={item.id}
-            style={[styles.row, { borderBottomColor: colors.border }]}
-          >
-            <View style={[styles.dot, { backgroundColor: item.color }]} />
-            <Text style={[styles.rowLabel, { color: colors.text }]}>
-              {item.label}
-            </Text>
-            {canEdit && (
-              <Pressable
-                onPress={() => handleDelete(section, item)}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel={t("statuses.deleteItem", {
-                  label: item.label,
-                })}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
-                  color={colors.destructive}
+              key={id}
+              style={[styles.row, { borderBottomColor: colors.border }]}
+            >
+              {section.kind === "status" && (
+                <StatusDot
+                  color={statusMaps.borderColors[id] ?? UNKNOWN_COLOR}
+                  size={14}
                 />
-              </Pressable>
-            )}
-          </View>
-        ))}
-        {custom.length === 0 && !adding && (
-          <Text style={[styles.empty, { color: colors.textTertiary }]}>
-            {t("statuses.customStatuses")}: —
-          </Text>
-        )}
+              )}
+              <Text
+                style={[
+                  styles.rowLabel,
+                  { color: custom ? colors.text : colors.textSecondary },
+                ]}
+              >
+                {label}
+              </Text>
+              {canEdit && custom && (
+                <Pressable
+                  onPress={() => handleDelete(section, custom)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("statuses.deleteItem", { label })}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={20}
+                    color={colors.destructive}
+                  />
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
         {adding && renderAddForm(section)}
       </View>
     );
@@ -374,10 +381,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 20,
     padding: 16,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -390,9 +393,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   sectionTitleCol: { flex: 1 },
-  sectionHint: {
-    fontSize: 12,
-  },
+  sectionHint: { fontSize: 13, lineHeight: 18 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -401,13 +402,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  dot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-  },
   rowLabel: { flex: 1, fontSize: 15 },
-  empty: { fontSize: 13, paddingVertical: 10 },
 
   addForm: {
     marginTop: 14,

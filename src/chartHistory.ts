@@ -1,3 +1,4 @@
+import { HEALTHY_STATUS } from "./types";
 import type { AppData, ToothId, ToothStatus } from "./types";
 
 type StatusChange = { at: number; status: ToothStatus };
@@ -43,7 +44,9 @@ export function getStatusesAt(
   for (const [toothId, list] of Object.entries(history.changes)) {
     const change =
       atMs === null ? list[0] : list.find((item) => item.at <= atMs);
-    if (change) result[toothId] = change.status;
+    if (change && change.status !== HEALTHY_STATUS) {
+      result[toothId] = change.status;
+    }
   }
   return result;
 }
@@ -66,23 +69,6 @@ export function getDayChanges(history: ChartHistory, day: number): DayChange[] {
     else groups.set(change.status, [toothId]);
   }
   return Array.from(groups, ([status, teeth]) => ({ status, teeth }));
-}
-
-/** Keeps the first `max` teeth, so the summary fits on one line. */
-export function limitDayChanges(
-  changes: DayChange[],
-  max: number,
-): { shown: DayChange[]; hiddenCount: number } {
-  const shown: DayChange[] = [];
-  let left = max;
-  let hiddenCount = 0;
-  for (const { status, teeth } of changes) {
-    const visible = teeth.slice(0, left);
-    if (visible.length > 0) shown.push({ status, teeth: visible });
-    left -= visible.length;
-    hiddenCount += teeth.length - visible.length;
-  }
-  return { shown, hiddenCount };
 }
 
 /**

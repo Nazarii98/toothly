@@ -38,6 +38,8 @@ void main() {
 }`;
 
 export const SURFACE_FRAGMENT = `
+uniform vec3 uBackground;
+uniform float uFade;
 varying vec3 vNormal;
 varying vec3 vEye;
 varying vec3 vAlbedo;
@@ -145,6 +147,7 @@ void main() {
 #endif
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uBackground, uFade);
   #include <colorspace_fragment>
 }`;
 
@@ -188,7 +191,8 @@ void main() {
 export const RING_FRAGMENT = `
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform float uFade;
 void main() {
-  gl_FragColor = vec4(uColor, uOpacity);
+  gl_FragColor = vec4(uColor, uOpacity * (1.0 - uFade));
   #include <colorspace_fragment>
 }`;

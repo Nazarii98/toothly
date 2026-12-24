@@ -67,6 +67,12 @@ export interface AppData {
 }
 
 /**
+ * No longer offered: a healthy tooth is simply one without a status. Older
+ * records may still have it, and then it clears the status set before.
+ */
+export const HEALTHY_STATUS: ToothStatus = "healthy";
+
+/**
  * Tooth status at a moment in time: the latest `statusAfter` at or before `atMs`,
  * or the latest one overall when `atMs` is omitted. Does not depend on event order,
  * except that on equal dates the event listed first wins (lists are newest first).
@@ -85,7 +91,7 @@ export function getCurrentStatus(
     latest = ms;
     status = e.statusAfter;
   }
-  return status;
+  return status === HEALTHY_STATUS ? undefined : status;
 }
 
 export type CustomKind = "status" | "toothCategory" | "globalCategory";
@@ -117,7 +123,8 @@ export interface ExportedProfile {
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace("#", "");
+  const short = hex.replace("#", "");
+  const h = short.length === 3 ? [...short].map((c) => c + c).join("") : short;
   const r = parseInt(h.substring(0, 2), 16);
   const g = parseInt(h.substring(2, 4), 16);
   const b = parseInt(h.substring(4, 6), 16);
@@ -157,7 +164,9 @@ export function buildStatusMaps(
     labels,
     colors,
     borderColors,
-    options: activeOptions(labels, customStatuses),
+    options: activeOptions(labels, customStatuses).filter(
+      ([id]) => id !== HEALTHY_STATUS,
+    ),
   };
 }
 
@@ -216,7 +225,7 @@ export const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  healthy: "rgba(76, 175, 80, 0.4)",
+  healthy: "rgba(255, 253, 248, 0.4)",
   treatment: "rgba(229, 57, 53, 0.4)",
   cavity: "rgba(93, 46, 12, 0.45)",
   filled: "rgba(33, 150, 243, 0.4)",
@@ -226,7 +235,8 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const STATUS_BORDER_COLORS: Record<string, string> = {
-  healthy: "#4CAF50",
+  // White, like a tooth without a state on the chart.
+  healthy: "#fffdf8",
   treatment: "#E53935",
   cavity: "#5D2E0C",
   filled: "#2196F3",

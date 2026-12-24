@@ -1,24 +1,21 @@
 import React, { useState } from "react";
 import {
   Alert,
-  Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
-import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { useAppTheme, THEME_COLORS } from "../../src/theme";
+import { useAppTheme } from "../../src/theme";
 import type { ThemePreference } from "../../src/store/themeStore";
 import { useAuth } from "../../src/AuthProvider";
 import { LANGUAGES, changeLanguage } from "../../src/i18n";
-import { hexToRgba } from "../../src/types";
 import { LINKS, openLink } from "../../src/utils/links";
+import { SegmentedSwitch } from "../../src/components/SegmentedSwitch";
+import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
 import {
   SettingsRow,
   SettingsSection,
@@ -36,24 +33,62 @@ const THEME_ICONS: Record<ThemePreference, keyof typeof Ionicons.glyphMap> = {
   system: "phone-portrait-outline",
   light: "sunny-outline",
   dark: "moon-outline",
-  emerald: "leaf-outline",
-  ocean: "water-outline",
-  lavender: "flower-outline",
-  sunset: "partly-sunny-outline",
-  midnight: "planet-outline",
 };
 
 const THEMES = Object.keys(THEME_ICONS) as ThemePreference[];
 
-type OpenModal = "theme" | "language" | "password" | "delete" | null;
+type OpenModal = "language" | "password" | "delete" | null;
+
+const PAGE_PADDING = 20;
+const ROW_PADDING = 16;
+
+/** Three choices side by side, or a list when the text is too large for that. */
+function ThemeSetting() {
+  const { t } = useTranslation();
+  const { preference, setPreference } = useAppTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const sideBySide = fontScale <= 1.2 && width / fontScale >= 300;
+
+  return (
+    <View>
+      <SettingsRow icon={THEME_ICONS[preference]} label={t("settings.theme")} />
+      {sideBySide ? (
+        <View style={styles.themeSwitch}>
+          <SegmentedSwitch
+            label={t("settings.theme")}
+            options={THEMES.map((value) => t(`themes.${value}`))}
+            selectedIndex={THEMES.indexOf(preference)}
+            onSelect={(i) => setPreference(THEMES[i])}
+            width={Math.min(width - (PAGE_PADDING + ROW_PADDING) * 2, 420)}
+          />
+        </View>
+      ) : (
+        <View
+          style={styles.themeList}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t("settings.theme")}
+        >
+          {THEMES.map((value) => (
+            <SettingsOption
+              key={value}
+              icon={THEME_ICONS[value]}
+              label={t(`themes.${value}`)}
+              selected={preference === value}
+              onPress={() => setPreference(value)}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
-  const { colors, preference, setPreference } = useAppTheme();
+  const { colors } = useAppTheme();
   const { user, signOut } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const headerHeight = insets.top + (Platform.OS === "ios" ? 44 : 56);
+  const headerHeight = useTabHeaderHeight();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const closeModal = () => setOpenModal(null);
 
@@ -111,12 +146,7 @@ export default function SettingsScreen() {
         </SettingsSection>
 
         <SettingsSection title={t("settings.appearance")}>
-          <SettingsRow
-            icon={THEME_ICONS[preference]}
-            label={t("settings.theme")}
-            value={t(`themes.${preference}`)}
-            onPress={() => setOpenModal("theme")}
-          />
+          <ThemeSetting />
           <SettingsRow
             icon="language-outline"
             label={t("settings.language")}
@@ -177,78 +207,7 @@ export default function SettingsScreen() {
         </SettingsSection>
       </ScrollView>
 
-      <View
-        style={[styles.header, { height: headerHeight }]}
-        pointerEvents="none"
-      >
-        <BlurView
-          intensity={60}
-          tint={colors.isDark ? "systemMaterialDark" : "systemMaterial"}
-          style={StyleSheet.absoluteFill}
-        />
-        <LinearGradient
-          colors={[
-            hexToRgba(colors.bg, 0.85),
-            hexToRgba(colors.bg, 0.75),
-            hexToRgba(colors.bg, 0.6),
-            hexToRgba(colors.bg, 0.35),
-            hexToRgba(colors.bg, 0.1),
-            hexToRgba(colors.bg, 0),
-          ]}
-          locations={[0, 0.2, 0.4, 0.6, 0.8, 1]}
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: colors.border,
-            },
-          ]}
-        />
-        <View style={[styles.headerInner, { paddingTop: insets.top }]}>
-          <Text
-            style={[styles.headerTitle, { color: colors.text }]}
-            accessibilityRole="header"
-          >
-            {t("settings.title")}
-          </Text>
-        </View>
-      </View>
-
-      <SettingsModal
-        visible={openModal === "theme"}
-        title={t("settings.theme")}
-        closeLabel="done"
-        onClose={closeModal}
-      >
-        <ScrollView contentContainerStyle={styles.options}>
-          {THEMES.map((value) => {
-            const preview = value !== "system" ? THEME_COLORS[value] : null;
-            return (
-              <SettingsOption
-                key={value}
-                icon={THEME_ICONS[value]}
-                label={t(`themes.${value}`)}
-                selected={preference === value}
-                onPress={() => {
-                  setPreference(value);
-                  closeModal();
-                }}
-              >
-                {preview && (
-                  <View style={styles.themePreview}>
-                    {[preview.bg, preview.accent, preview.card].map((c, i) => (
-                      <View
-                        key={i}
-                        style={[styles.previewDot, { backgroundColor: c }]}
-                      />
-                    ))}
-                  </View>
-                )}
-              </SettingsOption>
-            );
-          })}
-        </ScrollView>
-      </SettingsModal>
+      <TabHeader title={t("settings.title")} />
 
       <SettingsModal
         visible={openModal === "language"}
@@ -286,22 +245,12 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingBottom: 120 },
-  header: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
-  headerInner: {
-    flex: 1,
-    justifyContent: "flex-end",
-    paddingBottom: 11,
-    paddingHorizontal: 16,
-  },
-  headerTitle: { fontSize: 24, fontWeight: "700" },
+  content: { paddingHorizontal: PAGE_PADDING, paddingBottom: 120 },
   options: { padding: 12 },
-  themePreview: { flexDirection: "row", gap: 4, marginRight: 4 },
-  previewDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(128,128,128,0.3)",
+  themeSwitch: {
+    alignItems: "center",
+    paddingHorizontal: ROW_PADDING,
+    paddingBottom: ROW_PADDING,
   },
+  themeList: { paddingHorizontal: 12, paddingBottom: 12 },
 });

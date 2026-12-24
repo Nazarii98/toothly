@@ -1,25 +1,53 @@
-import React, { memo } from "react";
+import React, {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  View,
-  Image,
-  StyleSheet,
+  Animated,
+  Easing,
   Pressable,
-  Text,
+  StyleSheet,
+  View,
   type GestureResponderEvent,
 } from "react-native";
-import type { ToothId, ToothStatus } from "../types";
-import { TOOTH_POSITIONS, type ToothDef } from "../toothPositions";
+import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
+import { LinearGradient } from "expo-linear-gradient";
+import { useToothLabels } from "../hooks/useToothLabels";
 import { useAppTheme } from "../theme";
-import { useTranslation } from "react-i18next";
+import { hexToRgba, type ToothId, type ToothStatus } from "../types";
+import { UNKNOWN_COLOR } from "../utils/colors";
+import { AccessibleTeeth } from "./AccessibleTeeth";
+import { ChartBackdrop } from "./chart2d/ChartBackdrop";
+import {
+  CHART_HEIGHT,
+  CHART_WIDTH,
+  findTooth,
+  JAW_BORDER,
+  jawOf,
+  numberScale,
+  placeChart,
+  TOOTH_SHAPES,
+  type ChartView,
+  type Jaw,
+  type Placement,
+  type ToothShape,
+} from "./chart2d/geometry";
+import { ToothDrawing, type ToothKind } from "./chart2d/ToothDrawing";
+import { ToothNumbers } from "./chart2d/ToothNumbers";
+import { useReduceMotion } from "./ChartHistoryMotion";
+import { NUMBER_SIZE } from "./chartNumbers";
+import { PresetButtons } from "./PresetButtons";
 import { ToothArrows } from "./ToothArrows";
 
-const IMAGE_ASPECT = 399 / 600;
-const TOUCH_SIZE_PCT = 8;
-const MAX_WIDTH = 640;
-/** Farthest from a tooth or its number that a touch still counts as one on it. */
-const NEAR_TOOTH_PT = 22;
-const RING_WIDTH = 3;
-const RING_GAP = 2;
+const SHAPES = {
+  upper: TOOTH_SHAPES.filter((tooth) => jawOf(tooth.id) === "upper"),
+  lower: TOOTH_SHAPES.filter((tooth) => jawOf(tooth.id) === "lower"),
+};
+const ZOOM_MS = 360;
 
 type Props = {
   /** Space available for the chart; it is scaled to fit inside. */
@@ -27,8 +55,8 @@ type Props = {
   maxHeight: number;
   teethStatuses: Record<ToothId, ToothStatus | undefined>;
   statusLabels: Record<string, string>;
+  /** Solid status colours, the same on every screen. */
   statusColors: Record<string, string>;
-  statusBorderColors: Record<string, string>;
   /** Teeth to point at with arrows: those changed on the viewed day. */
   markedTeeth?: ToothId[];
   selectedTooth: ToothId | null;
@@ -36,198 +64,180 @@ type Props = {
   onSelectTooth: (toothId: ToothId | null) => void;
 };
 
-type ToothProps = {
-  def: ToothDef;
-  imgWidth: number;
-  imgHeight: number;
-  textColor: string;
-  fillColor?: string;
-  borderColor?: string;
-  label: string;
-  hint: string;
-  selected: boolean;
-  onSelectTooth: Props["onSelectTooth"];
+const kindOf = (status: ToothStatus | undefined): ToothKind =>
+  status === "extracted" ? "socket" : status === "crown" ? "metal" : "enamel";
+
+type JawProps = Pick<
+  Props,
+  "teethStatuses" | "statusColors" | "markedTeeth" | "selectedTooth"
+> & {
+  jaw: Jaw;
+  /** Points per unit of the canvas. */
+  unit: number;
+  /** Height of the tooth numbers in points. */
+  numberSize: number;
+  pressedTooth: ToothId | null;
 };
 
-/** Position, size and corners of a tooth in points. */
-function toothFrame(def: ToothDef, imgWidth: number, imgHeight: number) {
-  const { x, y, w, h, r, rtl, rtr, rbl, rbr } = def;
-  const pctX = (value: number) => (imgWidth * value) / 100;
-  const pctY = (value: number) => (imgHeight * value) / 100;
-  const width = pctX(w ?? TOUCH_SIZE_PCT);
-  const height = pctY(h ?? TOUCH_SIZE_PCT);
-  const radius = r != null ? pctX(r) : width / 2;
-  const corner = (value?: number) => (value != null ? pctX(value) : radius);
-  return {
-    left: pctX(x) - width / 2,
-    top: pctY(y) - height / 2,
-    width,
-    height,
-    borderTopLeftRadius: corner(rtl),
-    borderTopRightRadius: corner(rtr),
-    borderBottomLeftRadius: corner(rbl),
-    borderBottomRightRadius: corner(rbr),
-  };
-}
+/** One jaw with its numbers and arrows, at its place on the whole canvas. */
+const JawDrawing = memo(function JawDrawing({
+  jaw,
+  unit,
+  numberSize,
+  teethStatuses,
+  statusColors,
+  markedTeeth,
+  selectedTooth,
+  pressedTooth,
+}: JawProps) {
+  const { colors } = useAppTheme();
+  const shapes = SHAPES[jaw];
+  const top = jaw === "upper" ? 0 : JAW_BORDER;
+  const tall = jaw === "upper" ? JAW_BORDER : CHART_HEIGHT - JAW_BORDER;
+  const marked = useMemo(
+    () => markedTeeth?.filter((id) => jawOf(id) === jaw) ?? [],
+    [markedTeeth, jaw],
+  );
 
-const numberSize = (imgWidth: number) => Math.max(9, imgWidth * 0.024);
+  const colorOf = (status: ToothStatus) =>
+    statusColors[status] ?? UNKNOWN_COLOR;
+  const usedStatuses = [...new Set(Object.values(teethStatuses))].filter(
+    (status): status is ToothStatus =>
+      status !== undefined && kindOf(status) !== "socket",
+  );
+  // Status ids may contain characters that a reference to a gradient may not.
+  const tintIds = new Map(
+    usedStatuses.map((status, i) => [status, `status${i}`]),
+  );
 
-/** The front teeth are smaller than a finger, so a near miss counts too. */
-function nearestTooth(
-  px: number,
-  py: number,
-  imgWidth: number,
-  imgHeight: number,
-): ToothId | null {
-  const half = numberSize(imgWidth) * 0.6;
-  let nearest: ToothId | null = null;
-  let best = NEAR_TOOTH_PT;
-  for (const { id, x, y, nx, ny } of TOOTH_POSITIONS) {
-    const distance = Math.min(
-      Math.hypot((imgWidth * x) / 100 - px, (imgHeight * y) / 100 - py),
-      Math.hypot(
-        (imgWidth * nx) / 100 + half - px,
-        (imgHeight * ny) / 100 + half - py,
-      ),
+  const selected = shapes.find((tooth) => tooth.id === selectedTooth);
+
+  const drawTooth = (shape: ToothShape) => {
+    const status = teethStatuses[shape.id];
+    return (
+      <ToothDrawing
+        key={shape.id}
+        shape={shape}
+        kind={kindOf(status)}
+        tintId={status && tintIds.get(status)}
+        tintColor={status && colorOf(status)}
+        pressed={shape.id === pressedTooth}
+      />
     );
-    if (distance < best) {
-      best = distance;
-      nearest = id;
-    }
-  }
-  return nearest;
-}
-
-const Tooth = memo(function Tooth({
-  def,
-  imgWidth,
-  imgHeight,
-  textColor,
-  fillColor,
-  borderColor,
-  label,
-  hint,
-  selected,
-  onSelectTooth,
-}: ToothProps) {
-  const { id, nx, ny } = def;
+  };
 
   return (
     <>
-      <Text
-        style={[
-          styles.toothNum,
-          {
-            left: (imgWidth * nx) / 100,
-            top: (imgHeight * ny) / 100,
-            fontSize: numberSize(imgWidth),
-            color: textColor,
-          },
-        ]}
-        pointerEvents="none"
-        allowFontScaling={false}
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
+      <Svg
+        style={{ position: "absolute", top: top * unit }}
+        width={CHART_WIDTH * unit}
+        height={tall * unit}
+        viewBox={`0 ${top} ${CHART_WIDTH} ${tall}`}
       >
-        {id}
-      </Text>
-      <Pressable
-        onPress={() => onSelectTooth(id)}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        accessibilityState={{ selected }}
-        style={({ pressed }) => [
-          styles.touchArea,
-          toothFrame(def, imgWidth, imgHeight),
-          fillColor != null && {
-            backgroundColor: fillColor,
-            borderWidth: 2,
-            borderColor,
-          },
-          pressed && styles.pressed,
-        ]}
+        <Defs>
+          {usedStatuses.map((status) => {
+            const solid = kindOf(status) === "metal";
+            return (
+              <RadialGradient
+                key={status}
+                id={tintIds.get(status)}
+                cx="0.5"
+                cy="0.48"
+                r="0.62"
+              >
+                {/* The enamel shows through towards the edge. */}
+                <Stop
+                  offset="0"
+                  stopColor={colorOf(status)}
+                  stopOpacity={solid ? 0.9 : 0.72}
+                />
+                <Stop
+                  offset="0.55"
+                  stopColor={colorOf(status)}
+                  stopOpacity={solid ? 0.85 : 0.5}
+                />
+                <Stop
+                  offset="1"
+                  stopColor={colorOf(status)}
+                  stopOpacity={solid ? 0.8 : 0.12}
+                />
+              </RadialGradient>
+            );
+          })}
+        </Defs>
+        <ChartBackdrop jaw={jaw} />
+        {shapes.map((shape) => shape !== selected && drawTooth(shape))}
+        {/* Last, so that the neighbours do not cover its ring. */}
+        {selected && (
+          <>
+            <Path
+              d={selected.outline}
+              stroke={colors.accent}
+              strokeWidth={4}
+              strokeLinejoin="round"
+            />
+            {/* The gap keeps the ring visible around a similar colour. */}
+            <Path
+              d={selected.outline}
+              stroke={colors.bg}
+              strokeWidth={1.8}
+              strokeLinejoin="round"
+            />
+            {drawTooth(selected)}
+          </>
+        )}
+      </Svg>
+      {marked.length > 0 && <ToothArrows teeth={marked} unit={unit} />}
+      <ToothNumbers
+        teeth={shapes}
+        marked={marked}
+        selected={selected?.id}
+        unit={unit}
+        size={numberSize}
+        width={CHART_WIDTH * unit}
+        height={CHART_HEIGHT * unit}
       />
     </>
   );
 });
 
-/** A ring around the tooth and its number as a badge: more than just a colour. */
-function Selection({
-  id,
-  imgWidth,
-  imgHeight,
-}: {
-  id: ToothId;
-  imgWidth: number;
-  imgHeight: number;
-}) {
-  const { colors } = useAppTheme();
-  const def = TOOTH_POSITIONS.find((item) => item.id === id);
-  if (!def) return null;
+type Motion = Record<"x" | "y" | "scale" | Jaw | "edges", Animated.Value>;
 
-  const frame = toothFrame(def, imgWidth, imgHeight);
-  const grown = (by: number) => ({
-    left: frame.left - by,
-    top: frame.top - by,
-    width: frame.width + by * 2,
-    height: frame.height + by * 2,
-    borderTopLeftRadius: frame.borderTopLeftRadius + by,
-    borderTopRightRadius: frame.borderTopRightRadius + by,
-    borderBottomLeftRadius: frame.borderBottomLeftRadius + by,
-    borderBottomRightRadius: frame.borderBottomRightRadius + by,
-  });
-  const fontSize = numberSize(imgWidth) * 1.25;
-
-  return (
-    <View
-      style={StyleSheet.absoluteFill}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {/* The gap keeps the ring visible next to a status of the same colour. */}
-      <View
-        style={[
-          styles.ring,
-          grown(RING_GAP),
-          { borderWidth: RING_GAP, borderColor: colors.bg },
-        ]}
-      />
-      <View
-        style={[
-          styles.ring,
-          grown(RING_GAP + RING_WIDTH),
-          { borderWidth: RING_WIDTH, borderColor: colors.accent },
-        ]}
-      />
-      <Text
-        style={[
-          styles.badge,
-          {
-            // Grows evenly around the plain number it covers.
-            left:
-              (imgWidth * def.nx) / 100 + numberSize(imgWidth) * 0.6 - fontSize,
-            top:
-              (imgHeight * def.ny) / 100 +
-              numberSize(imgWidth) * 0.6 -
-              fontSize * 0.8,
-            width: fontSize * 2,
-            borderRadius: fontSize * 0.8,
-            fontSize,
-            lineHeight: fontSize * 1.6,
-            color: colors.onAccent,
-            backgroundColor: colors.accent,
-          },
-        ]}
-        allowFontScaling={false}
-      >
-        {id}
-      </Text>
-    </View>
-  );
+/**
+ * The canvas is laid out once, as large as it gets, and only moved and scaled
+ * after that: drawing it again for every view would delay the movement.
+ */
+function getMotion(place: Placement, unit: number, view: ChartView) {
+  return {
+    // Scaling is around the middle of the canvas.
+    x: place.left + ((place.unit - unit) * CHART_WIDTH) / 2,
+    y: place.top + ((place.unit - unit) * CHART_HEIGHT) / 2,
+    scale: place.unit / unit,
+    upper: view === "lower" ? 0 : 1,
+    lower: view === "upper" ? 0 : 1,
+  };
 }
+
+const glide = (value: Animated.Value, toValue: number) =>
+  Animated.timing(value, {
+    toValue,
+    duration: ZOOM_MS,
+    easing: Easing.inOut(Easing.cubic),
+    useNativeDriver: true,
+  });
+
+/** A jaw goes early and comes late, away from the edge of the chart. */
+const fade = (value: Animated.Value, toValue: number, wait: boolean) =>
+  Animated.timing(value, {
+    toValue,
+    delay: wait && toValue === 1 ? ZOOM_MS * 0.35 : 0,
+    duration: ZOOM_MS * 0.6,
+    easing: Easing.inOut(Easing.quad),
+    useNativeDriver: true,
+  });
+
+const fadeEdges = (value: Animated.Value, toValue: number) =>
+  Animated.timing(value, { toValue, duration: 60, useNativeDriver: true });
 
 export const DentalChart = memo(function DentalChart({
   maxWidth,
@@ -235,146 +245,209 @@ export const DentalChart = memo(function DentalChart({
   teethStatuses,
   statusLabels,
   statusColors,
-  statusBorderColors,
   markedTeeth,
   selectedTooth,
   onSelectTooth,
 }: Props) {
-  const { colors } = useAppTheme();
-  const { t } = useTranslation();
-  const imgWidth = Math.floor(
-    Math.min(maxWidth, maxHeight * IMAGE_ASPECT, MAX_WIDTH),
+  const still = useReduceMotion();
+  const labels = useToothLabels(teethStatuses, statusLabels, markedTeeth);
+  const [pressedTooth, setPressedTooth] = useState<ToothId | null>(null);
+  const [view, setView] = useState<ChartView>("both");
+
+  const width = Math.floor(maxWidth);
+  const height = Math.floor(maxHeight);
+  const place = placeChart(view, width, height);
+  const bothUnit = placeChart("both", width, height).unit;
+  const unit = Math.max(
+    placeChart("upper", width, height).unit,
+    placeChart("lower", width, height).unit,
+    bothUnit,
   );
-  const imgHeight = imgWidth / IMAGE_ASPECT;
-  const sideStyle = {
-    top: imgHeight * 0.48,
-    fontSize: Math.min(20, imgWidth * 0.053),
-    color: colors.text,
+
+  const [motion] = useState<Motion>(() => {
+    const at = getMotion(place, unit, view);
+    return {
+      x: new Animated.Value(at.x),
+      y: new Animated.Value(at.y),
+      scale: new Animated.Value(at.scale),
+      upper: new Animated.Value(at.upper),
+      lower: new Animated.Value(at.lower),
+      edges: new Animated.Value(0),
+    };
+  });
+  const running = useRef<Animated.CompositeAnimation | null>(null);
+
+  const jump = (to: ReturnType<typeof getMotion>) => {
+    running.current?.stop();
+    running.current = null;
+    motion.x.setValue(to.x);
+    motion.y.setValue(to.y);
+    motion.scale.setValue(to.scale);
+    motion.upper.setValue(to.upper);
+    motion.lower.setValue(to.lower);
+    motion.edges.setValue(0);
   };
 
-  const handleSpacePress = ({ nativeEvent }: GestureResponderEvent) =>
-    onSelectTooth(
-      nearestTooth(
-        nativeEvent.locationX,
-        nativeEvent.locationY,
-        imgWidth,
-        imgHeight,
-      ),
+  const changeView = (next: ChartView) => {
+    if (next === view) return;
+    setView(next);
+    const to = getMotion(placeChart(next, width, height), unit, next);
+    if (still) {
+      jump(to);
+      return;
+    }
+    // Every value goes on from where it is, also in the middle of a move.
+    // Then both jaws may be faint already, and the next one comes at once.
+    const resting = running.current === null;
+    running.current?.stop();
+    const animation = Animated.parallel([
+      glide(motion.x, to.x),
+      glide(motion.y, to.y),
+      glide(motion.scale, to.scale),
+      fade(motion.upper, to.upper, resting),
+      fade(motion.lower, to.lower, resting),
+      Animated.sequence([
+        fadeEdges(motion.edges, 1),
+        Animated.delay(ZOOM_MS - 120),
+        fadeEdges(motion.edges, 0),
+      ]),
+    ]);
+    running.current = animation;
+    animation.start(({ finished }) => {
+      if (finished && running.current === animation) running.current = null;
+    });
+  };
+
+  // Another space, e.g. after the device was turned.
+  useLayoutEffect(() => {
+    jump(getMotion(place, unit, view));
+  }, [width, height]);
+
+  useEffect(() => () => running.current?.stop(), []);
+
+  // The arrows of another day must not point at teeth that are out of view.
+  useEffect(() => {
+    if (view !== "both" && markedTeeth?.some((id) => jawOf(id) !== view)) {
+      changeView("both");
+    }
+    // Only a new day matters: the jaw may be chosen again afterwards.
+  }, [markedTeeth]);
+
+  if (width <= 0 || height <= 0) return null;
+
+  const touchedTooth = ({ nativeEvent }: GestureResponderEvent) =>
+    findTooth(
+      (nativeEvent.locationX - place.left) / place.unit,
+      (nativeEvent.locationY - place.top) / place.unit,
+      view,
     );
 
-  if (imgWidth <= 0) return null;
-
   return (
-    <View style={{ width: imgWidth, height: imgHeight }}>
-      <Image
-        source={require("../../assets/teeth-chart.png")}
-        style={{ width: imgWidth, height: imgHeight }}
-        resizeMode="contain"
-        accessible={false}
+    <View style={[styles.frame, { width, height }]}>
+      <Canvas
+        motion={motion}
+        unit={unit}
+        // In the smaller view of both jaws the numbers get their normal size.
+        numberSize={(NUMBER_SIZE * numberScale(bothUnit) * unit) / bothUnit}
+        labels={labels}
+        teethStatuses={teethStatuses}
+        statusColors={statusColors}
+        markedTeeth={markedTeeth}
+        selectedTooth={selectedTooth}
+        pressedTooth={pressedTooth}
+        onSelectTooth={onSelectTooth}
       />
+
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={handleSpacePress}
+        onPressIn={(event) => setPressedTooth(touchedTooth(event))}
+        onPressOut={() => setPressedTooth(null)}
+        onPress={(event) => onSelectTooth(touchedTooth(event))}
         accessible={false}
       />
-      {/* The patient's right side is on the left of the chart. */}
-      <Text
-        style={[styles.helpText, sideStyle, styles.sideStart]}
-        allowFontScaling={false}
-        pointerEvents="none"
-      >
-        {t("chart.sideRight")}
-      </Text>
-      <Text
-        style={[styles.helpText, sideStyle, styles.sideEnd]}
-        allowFontScaling={false}
-        pointerEvents="none"
-      >
-        {t("chart.sideLeft")}
-      </Text>
 
-      {TOOTH_POSITIONS.map((def) => {
-        const status = teethStatuses[def.id];
-        const name = t(`toothNames.${def.id[1]}`);
-        const statusName = status
-          ? (statusLabels[status] ?? t("statuses.deletedStatus"))
-          : t("tooth.noStatus");
-        const statusLabel = markedTeeth?.includes(def.id)
-          ? t("chart.changedThisDay", { status: statusName })
-          : statusName;
-        const selected = def.id === selectedTooth;
-        return (
-          <Tooth
-            key={def.id}
-            def={def}
-            imgWidth={imgWidth}
-            imgHeight={imgHeight}
-            textColor={colors.text}
-            fillColor={
-              status ? (statusColors[status] ?? "#99999966") : undefined
-            }
-            borderColor={
-              status ? (statusBorderColors[status] ?? "#999") : undefined
-            }
-            label={`${t("tooth.title", { id: def.id })}, ${name}, ${statusLabel}`}
-            hint={t(
-              selected ? "chart.closeToothHint" : "chart.selectToothHint",
-            )}
-            selected={selected}
-            onSelectTooth={onSelectTooth}
-          />
-        );
-      })}
-
-      {selectedTooth !== null && (
-        <Selection
-          id={selectedTooth}
-          imgWidth={imgWidth}
-          imgHeight={imgHeight}
-        />
-      )}
-
-      {markedTeeth && markedTeeth.length > 0 && (
-        <ToothArrows
-          teeth={markedTeeth}
-          width={imgWidth}
-          aspect={IMAGE_ASPECT}
-        />
-      )}
+      <PresetButtons
+        flat
+        active={view}
+        onSelect={(preset) => preset !== "front" && changeView(preset)}
+      />
     </View>
   );
 });
 
+type CanvasProps = Omit<JawProps, "jaw"> & {
+  motion: Motion;
+  labels: Record<ToothId, string>;
+  onSelectTooth: Props["onSelectTooth"];
+};
+
+/** Everything that moves. Does not render again when only the view changes. */
+const Canvas = memo(function Canvas({
+  motion,
+  labels,
+  onSelectTooth,
+  ...drawing
+}: CanvasProps) {
+  const { colors } = useAppTheme();
+  const { unit, selectedTooth } = drawing;
+  return (
+    <>
+      <Animated.View
+        style={[
+          styles.canvas,
+          {
+            width: CHART_WIDTH * unit,
+            height: CHART_HEIGHT * unit,
+            transform: [
+              { translateX: motion.x },
+              { translateY: motion.y },
+              { scale: motion.scale },
+            ],
+          },
+        ]}
+        pointerEvents="none"
+      >
+        {(["upper", "lower"] as const).map((jaw) => (
+          <Animated.View
+            key={jaw}
+            style={[StyleSheet.absoluteFill, { opacity: motion[jaw] }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <JawDrawing jaw={jaw} {...drawing} />
+          </Animated.View>
+        ))}
+        <AccessibleTeeth
+          labels={labels}
+          selectedTooth={selectedTooth}
+          onSelectTooth={onSelectTooth}
+        />
+      </Animated.View>
+
+      {/* While the chart moves it runs over the edges; this softens the cut. */}
+      {(["top", "bottom"] as const).map((edge) => (
+        <Animated.View
+          key={edge}
+          style={[styles.edge, { [edge]: 0, opacity: motion.edges }]}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={
+              edge === "top"
+                ? [colors.bg, hexToRgba(colors.bg, 0)]
+                : [hexToRgba(colors.bg, 0), colors.bg]
+            }
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      ))}
+    </>
+  );
+});
+
 const styles = StyleSheet.create({
-  touchArea: {
-    position: "absolute",
-    backgroundColor: "transparent",
-  },
-  pressed: {
-    opacity: 0.65,
-  },
-  helpText: {
-    position: "absolute",
-    fontWeight: "bold",
-  },
-  sideStart: {
-    left: 10,
-  },
-  sideEnd: {
-    right: 10,
-  },
-  ring: {
-    position: "absolute",
-  },
-  badge: {
-    position: "absolute",
-    overflow: "hidden",
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  toothNum: {
-    position: "absolute",
-    fontWeight: "600",
-    textAlign: "center",
-  },
+  // A jaw on its way out must not cover the rest of the screen.
+  frame: { overflow: "hidden" },
+  edge: { position: "absolute", left: 0, right: 0, height: 56 },
+  canvas: { position: "absolute", left: 0, top: 0 },
 });

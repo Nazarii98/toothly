@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../theme";
+import { cardSurface, useAppTheme } from "../theme";
 
 const HEIGHT = 40;
 const MARGIN = 8;
@@ -34,12 +34,7 @@ export function ChartHint({ text, onDismiss }: Props) {
   const { colors } = useAppTheme();
   const height = useCardHeight();
   return (
-    <View
-      style={[
-        styles.card,
-        { height, backgroundColor: colors.card, shadowColor: colors.shadow },
-      ]}
-    >
+    <View style={[styles.card, cardSurface(colors), { height }]}>
       <Ionicons name="hand-left-outline" size={15} color={colors.accent} />
       <Text
         style={[styles.text, { color: colors.textSecondary }]}
@@ -69,12 +64,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginHorizontal: 16,
     marginVertical: MARGIN,
-    borderRadius: 14,
+    borderRadius: 20,
     paddingHorizontal: 14,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
     gap: 8,
   },
   text: {

@@ -28,4 +28,7 @@ Do not suggest that the authors or their university endorse the app.
 - Cast base removed; gums trimmed and rounded, palate extended backwards, tooth sockets modelled.
 - Moved to the app's axes, triangle count reduced, colours and ambient occlusion added (the scans have no colour).
 
+The tooth and gum outlines of the 2D chart (`src/components/chart2d/shapes.ts`) are drawn from this model, so the
+same credit covers them.
+
 The build scripts are in `tools/teeth-model`.

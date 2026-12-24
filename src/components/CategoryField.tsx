@@ -13,7 +13,7 @@ type Props = {
   onManage: () => void;
 };
 
-/** Category / procedure type card with its picker. */
+/** Type of a whole-mouth procedure: a card with its picker. */
 export function CategoryField({
   label,
   value,
@@ -30,7 +30,6 @@ export function CategoryField({
       <PickerField
         label={label}
         value={maps.labels[value] ?? t("statuses.deletedCategory")}
-        color={maps.borderColors[value]}
         disabled={disabled}
         onPress={() => setOpen(true)}
       />
@@ -48,8 +47,8 @@ export function CategoryField({
           setOpen(false);
           onManage();
         }}
-        manageLabel={t("common.manageCategories")}
-        showEmpty={false}
+        manageLabel={t("common.manageTypes")}
+        showColors={false}
       />
     </FormCard>
   );

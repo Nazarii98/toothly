@@ -152,6 +152,13 @@ function EditGlobalForm({
           onManage={() => router.push("/statuses")}
         />
 
+        <DateCard
+          label={t("global.dateLabel")}
+          date={date}
+          onChange={setDate}
+          disabled={!canSave}
+        />
+
         <FormCard title={t("common.details")}>
           <FormInput
             placeholder={t("global.titlePlaceholder")}
@@ -167,13 +174,6 @@ function EditGlobalForm({
             multiline
           />
         </FormCard>
-
-        <DateCard
-          label={t("global.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={!canSave}
-        />
 
         {canSave && (
           <DeleteButton

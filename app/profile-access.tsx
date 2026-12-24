@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStableHeaderHeight } from "../src/hooks/useStableHeaderHeight";
-import { useAppTheme } from "../src/theme";
+import { cardSurface, useAppTheme } from "../src/theme";
 import { useAuth } from "../src/AuthProvider";
 import {
   getProfileMembers,
@@ -28,6 +28,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view
 import { useTranslation } from "react-i18next";
 import { useBusy } from "../src/hooks/useBusy";
 import { authErrorMessage } from "../src/utils/authErrors";
+import { EDITOR_COLOR } from "../src/utils/colors";
 import { settleOrDefer } from "../src/utils/settleOrDefer";
 
 const ASSIGNABLE_ROLES: AccessRole[] = ["editor", "viewer"];
@@ -245,19 +246,14 @@ export default function ProfileAccessScreen() {
             style={{ marginTop: 24 }}
           />
         ) : (
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.card, shadowColor: colors.shadow },
-            ]}
-          >
+          <View style={[styles.card, cardSurface(colors)]}>
             {members.map((m, idx) => {
               const isOwnerRow = m.role === "owner";
               const initial = (m.email?.[0] ?? "?").toUpperCase();
               const roleColor = isOwnerRow
                 ? colors.accent
                 : m.role === "editor"
-                  ? "#FF9800"
+                  ? EDITOR_COLOR
                   : colors.textTertiary;
 
               return (
@@ -307,7 +303,17 @@ export default function ProfileAccessScreen() {
                           { backgroundColor: roleColor + "18" },
                         ]}
                       >
-                        <Text style={[styles.roleText, { color: roleColor }]}>
+                        <Text
+                          style={[
+                            styles.roleText,
+                            {
+                              color:
+                                m.role === "viewer"
+                                  ? colors.textSecondary
+                                  : colors.text,
+                            },
+                          ]}
+                        >
                           {roleLabels[m.role] ?? m.role}
                         </Text>
                       </View>
@@ -367,12 +373,7 @@ export default function ProfileAccessScreen() {
             >
               {t("profileAccess.addMember")}
             </Text>
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.card, shadowColor: colors.shadow },
-              ]}
-            >
+            <View style={[styles.card, cardSurface(colors)]}>
               <View style={styles.addSection}>
                 <View
                   style={[
@@ -504,10 +505,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 20,
     overflow: "hidden",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 70 },
   memberRow: {

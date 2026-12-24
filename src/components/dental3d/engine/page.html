@@ -24,10 +24,29 @@
         width: 100vw;
         height: 100vh;
       }
+      /* Shown while the model runs over an edge, instead of a hard cut. */
+      .edge {
+        position: fixed;
+        left: 0;
+        right: 0;
+        height: 56px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #top {
+        top: 0;
+        background: linear-gradient(var(--background), transparent);
+      }
+      #bottom {
+        bottom: 0;
+        background: linear-gradient(transparent, var(--background));
+      }
     </style>
   </head>
   <body>
     <canvas></canvas>
+    <div class="edge" id="top"></div>
+    <div class="edge" id="bottom"></div>
     <script>
       /*SCRIPT*/
     </script>

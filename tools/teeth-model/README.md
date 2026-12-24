@@ -8,14 +8,15 @@ python3.13 -m venv /tmp/teeth/venv
 tools/teeth-model/build.sh /tmp/teeth /tmp/teeth/venv/bin/python
 ```
 
-| Step            | What it does                                                                         |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `fetch.py`      | downloads four STL scans, checks licence field and SHA-256                           |
-| `canon.py`      | puts both jaws in the app frame (Y up, +Z front, patient's right at -X)              |
-| `seg.py`        | separates crowns from gum along the concave creases; hand-placed seeds in `seeds.py` |
-| `teeth.py`      | closes every crown into a solid with a short hidden root                             |
-| `gum.py`        | adds the third molars, removes overlaps, builds the gums with sockets                |
-| `finish.py`     | reduces triangles, bakes colour and ambient occlusion, writes the GLB                |
-| `render.py`     | preview renders, needs `pip install bpy`: `render.py model.glb out-folder`           |
-| `validate.mjs`  | contract check: `node tools/teeth-model/validate.mjs`                                |
-| `check_gums.py` | looks for spikes and slivers in the gums                                             |
+| Step            | What it does                                                                                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch.py`      | downloads four STL scans, checks licence field and SHA-256                                                                                                                            |
+| `canon.py`      | puts both jaws in the app frame (Y up, +Z front, patient's right at -X)                                                                                                               |
+| `seg.py`        | separates crowns from gum along the concave creases; hand-placed seeds in `seeds.py`                                                                                                  |
+| `teeth.py`      | closes every crown into a solid with a short hidden root                                                                                                                              |
+| `gum.py`        | adds the third molars, removes overlaps, builds the gums with sockets                                                                                                                 |
+| `finish.py`     | reduces triangles, bakes colour and ambient occlusion, writes the GLB                                                                                                                 |
+| `render.py`     | preview renders, needs `pip install bpy`: `render.py model.glb out-folder`                                                                                                            |
+| `validate.mjs`  | contract check: `node tools/teeth-model/validate.mjs`                                                                                                                                 |
+| `check_gums.py` | looks for spikes and slivers in the gums                                                                                                                                              |
+| `chart2d.py`    | draws the 2D chart from the finished model: `chart2d.py assets/models/teeth.glb src/components/chart2d/shapes.ts` (also needs `pip install shapely`), then run prettier on the result |

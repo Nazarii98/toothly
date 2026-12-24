@@ -22,12 +22,11 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../../src/theme";
+import { cardSurface, useAppTheme } from "../../src/theme";
 import { useAuth } from "../../src/AuthProvider";
 import { DentalChart } from "../../src/components/DentalChart";
 import { ChartTopBar } from "../../src/components/ChartTopBar";
 import { ChartHint, useChartHintHeight } from "../../src/components/ChartHint";
-import { ChartLegend, LEGEND_HEIGHT } from "../../src/components/ChartLegend";
 import { LazyDentalChart3D } from "../../src/components/LazyDentalChart3D";
 import {
   ChartHistoryPanel,
@@ -144,10 +143,6 @@ function ChartContent() {
       viewedDay === null ? currentStatuses : getStatusesAt(history, viewedDay),
     [history, viewedDay, currentStatuses],
   );
-  const usedStatuses = useMemo(
-    () => [...new Set(Object.values(displayStatuses))] as ToothStatus[],
-    [displayStatuses],
-  );
 
   // Stable while the day is the same, so its arrows play their nudge once.
   const markedTeeth = useMemo(
@@ -221,9 +216,8 @@ function ChartContent() {
   };
 
   const hintHeight = useChartHintHeight();
-  // The card floats over whole cards only: the history slot together with the
-  // hint, or with the legend when the hint is gone.
-  const toothCardHeight = panelHeight + (showHint ? hintHeight : LEGEND_HEIGHT);
+  // The card floats over whole cards only: the history slot and the hint.
+  const toothCardHeight = panelHeight + (showHint ? hintHeight : 0);
 
   const isWide =
     window.width > window.height && window.width >= SIDE_PANEL_MIN_WIDTH;
@@ -263,8 +257,7 @@ function ChartContent() {
     maxHeight: chartArea.height,
     teethStatuses: displayStatuses,
     statusLabels: statusMaps.labels,
-    statusColors: statusMaps.colors,
-    statusBorderColors: statusMaps.borderColors,
+    statusColors: statusMaps.borderColors,
     markedTeeth,
     selectedTooth,
     onSelectTooth: selectTooth,
@@ -358,9 +351,7 @@ function ChartContent() {
                 {...(isToothOpen && HIDDEN_FROM_SCREEN_READERS)}
               >
                 {error && !data && (
-                  <View
-                    style={[styles.errorCard, { backgroundColor: colors.card }]}
-                  >
+                  <View style={[styles.errorCard, cardSurface(colors)]}>
                     <Text style={[styles.errorText, { color: colors.text }]}>
                       {t("chart.loadError")}
                     </Text>
@@ -410,13 +401,6 @@ function ChartContent() {
                   />
                 </View>
               )}
-
-              <View
-                style={isToothOpen && !showHint && styles.hidden}
-                {...(isToothOpen && !showHint && HIDDEN_FROM_SCREEN_READERS)}
-              >
-                <ChartLegend statuses={usedStatuses} maps={statusMaps} />
-              </View>
 
               {selectedTooth !== null && (
                 <View style={styles.toothCard}>

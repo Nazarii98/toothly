@@ -1,262 +1,192 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../../src/theme";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
-import { SegmentedSwitch } from "../../src/components/SegmentedSwitch";
-import { HistoryRow } from "../../src/components/history/HistoryRow";
-import { MiniMonth } from "../../src/components/history/MiniMonth";
-import { MonthCalendar } from "../../src/components/history/MonthCalendar";
+import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
+import { RecordRow } from "../../src/components/history/RecordRow";
+import { YearChips } from "../../src/components/history/YearChips";
 import {
   formatDay,
-  parseDayKey,
-  toDayKey,
-  toMonthKey,
+  getYears,
+  groupByMonth,
+  type HistoryItem,
+  type HistorySection,
 } from "../../src/utils/historyItems";
 
-type ViewMode = "month" | "year";
+const PAGE_PADDING = 16;
 
-const RECENT_LIMIT = 5;
+const keyOf = (item: HistoryItem) => item.key;
 
 export default function HistoryScreen() {
   const { t, i18n } = useTranslation();
-  const months = t("history.months", { returnObjects: true }) as string[];
   const { colors } = useAppTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { items, getTitle, openItem, canEdit, loading, error, reload } =
+  const headerHeight = useTabHeaderHeight();
+  const { data, items, describe, openItem, canEdit, error, reload } =
     useHistoryRecords();
+  const list = useRef<SectionList<HistoryItem, HistorySection>>(null);
 
-  const [todayKey, setTodayKey] = useState(() => toDayKey(new Date()));
-  const today = parseDayKey(todayKey)!;
-  const [viewMode, setViewMode] = useState<ViewMode>("month");
-  const [{ year, month }, setPeriod] = useState({
-    year: today.year,
-    month: today.month,
-  });
+  const years = useMemo(() => getYears(items), [items]);
+  const [year, setYear] = useState<string | null>(null);
+  // Its last record may be deleted or the profile switched; with a single year
+  // left there are no chips to change the choice with.
+  if (year !== null && (years.length < 2 || !years.includes(year))) {
+    setYear(null);
+  }
 
-  // The tab stays mounted, so "today" can become yesterday.
-  useFocusEffect(
-    useCallback(() => {
-      setTodayKey(toDayKey(new Date()));
-    }, []),
+  const sections = useMemo(() => groupByMonth(items, year), [items, year]);
+
+  const selectYear = (next: string | null) => {
+    setYear(next);
+    list.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  };
+
+  const { months, monthsShort } = useMemo(
+    () => ({
+      months: t("history.months", { returnObjects: true }) as string[],
+      monthsShort: t("history.monthsShort", {
+        returnObjects: true,
+      }) as string[],
+    }),
+    [t],
   );
 
-  const { countByDay, countByMonth } = useMemo(() => {
-    const byDay = new Map<string, number>();
-    const byMonth = new Map<string, number>();
-    for (const { dayKey } of items) {
-      const monthKey = dayKey.slice(0, 7);
-      byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + 1);
-      byMonth.set(monthKey, (byMonth.get(monthKey) ?? 0) + 1);
-    }
-    return { countByDay: byDay, countByMonth: byMonth };
-  }, [items]);
-
-  const monthKey = toMonthKey(year, month);
-  const monthCount = countByMonth.get(monthKey) ?? 0;
-  const recentItems = useMemo(
-    () =>
-      items.filter((i) => i.dayKey.startsWith(monthKey)).slice(0, RECENT_LIMIT),
-    [items, monthKey],
-  );
-
-  const shift = (direction: -1 | 1) =>
-    setPeriod((p) => {
-      if (viewMode === "year") return { ...p, year: p.year + direction };
-      const d = new Date(p.year, p.month + direction, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
-
-  const openDay = useCallback(
-    (dayKey: string) =>
-      router.push({ pathname: "/history-list", params: { date: dayKey } }),
-    [router],
-  );
-
-  const openMonth = useCallback((m: number) => {
-    setPeriod((p) => ({ ...p, month: m }));
-    setViewMode("month");
-  }, []);
-
-  return (
-    // SafeAreaView gets its inset only after the first frame and jumps.
-    <View
-      style={[
-        styles.safe,
-        { backgroundColor: colors.bg, paddingTop: insets.top },
-      ]}
-    >
-      <View style={styles.toggleRow}>
-        <SegmentedSwitch
-          label={t("history.period")}
-          options={[t("history.month"), t("history.year")]}
-          selectedIndex={viewMode === "month" ? 0 : 1}
-          onSelect={(i) => setViewMode(i === 0 ? "month" : "year")}
-          width={200}
+  const renderItem = useCallback(
+    ({ item }: { item: HistoryItem }) => (
+      <View style={styles.row}>
+        <RecordRow
+          {...describe(item)}
+          item={item}
+          date={formatDay(item.dayKey, i18n.language, monthsShort, "short")}
+          onPress={openItem}
         />
       </View>
+    ),
+    [describe, openItem, i18n.language, monthsShort],
+  );
 
-      <View style={styles.header}>
+  const renderSectionHeader = useCallback(
+    ({ section: { key } }: { section: HistorySection }) => (
+      <Text
+        style={[
+          styles.month,
+          // The heading stays on top while its rows scroll under it.
+          { color: colors.text, backgroundColor: colors.bg },
+        ]}
+        accessibilityRole="header"
+      >
+        {key
+          ? `${months[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`
+          : t("history.noDate")}
+      </Text>
+    ),
+    [colors, months, t],
+  );
+
+  const openAdd = () => router.push("/add-record");
+
+  const yearChips = years.length > 1 && (
+    <YearChips
+      years={years}
+      selected={year}
+      inset={PAGE_PADDING}
+      onSelect={selectYear}
+    />
+  );
+
+  const empty = data ? (
+    <View style={styles.empty}>
+      <Ionicons
+        name="document-text-outline"
+        size={48}
+        color={colors.textTertiary}
+      />
+      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+        {t("history.empty")}
+      </Text>
+      {canEdit && (
         <Pressable
-          onPress={() => shift(-1)}
-          hitSlop={8}
-          style={styles.navBtn}
+          style={({ pressed }) => [
+            styles.emptyAdd,
+            { backgroundColor: colors.accent },
+            pressed && styles.pressed,
+          ]}
+          onPress={openAdd}
           accessibilityRole="button"
-          accessibilityLabel={t("common.previous")}
         >
-          <Ionicons name="chevron-back" size={22} color={colors.accent} />
-        </Pressable>
-        <Pressable
-          onPress={() => setPeriod({ year: today.year, month: today.month })}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityHint={t("history.goToToday")}
-        >
-          <Text style={[styles.headerTitle, { color: colors.text }]}>
-            {viewMode === "month" ? `${months[month]} ${year}` : `${year}`}
+          <Ionicons name="add" size={20} color={colors.onAccent} />
+          <Text style={[styles.action, { color: colors.onAccent }]}>
+            {t("tooth.addRecord")}
           </Text>
         </Pressable>
-        <Pressable
-          onPress={() => shift(1)}
-          hitSlop={8}
-          style={styles.navBtn}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.next")}
-        >
-          <Ionicons name="chevron-forward" size={22} color={colors.accent} />
-        </Pressable>
-      </View>
+      )}
+    </View>
+  ) : error ? (
+    <View style={styles.empty}>
+      <Ionicons
+        name="cloud-offline-outline"
+        size={48}
+        color={colors.textTertiary}
+      />
+      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+        {t("history.loadError")}
+      </Text>
+      <Pressable
+        onPress={() => reload()}
+        style={styles.retry}
+        accessibilityRole="button"
+      >
+        <Text style={[styles.action, { color: colors.accent }]}>
+          {t("history.retry")}
+        </Text>
+      </Pressable>
+    </View>
+  ) : (
+    <ActivityIndicator
+      size="large"
+      color={colors.accent}
+      style={styles.empty}
+    />
+  );
 
-      <ScrollView
+  return (
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <SectionList
+        ref={list}
+        // Starts below the header, so the pinned month is not hidden by it.
+        style={{ marginTop: headerHeight }}
+        sections={sections}
+        keyExtractor={keyOf}
+        renderItem={renderItem}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled
+        ListHeaderComponent={yearChips || null}
+        ListEmptyComponent={empty}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-      >
-        {viewMode === "month" ? (
-          <>
-            <MonthCalendar
-              year={year}
-              month={month}
-              todayKey={todayKey}
-              countByDay={countByDay}
-              onDayPress={openDay}
-            />
-            <View style={styles.recentSection}>
-              <View style={styles.recentHeader}>
-                <Text
-                  style={[styles.recentTitle, { color: colors.text }]}
-                  numberOfLines={1}
-                >
-                  {t("history.recordsCount", { n: monthCount })}
-                </Text>
-                {items.length > 0 && (
-                  <Pressable
-                    onPress={() =>
-                      monthCount > 0
-                        ? router.push({
-                            pathname: "/history-list",
-                            params: { date: monthKey },
-                          })
-                        : router.push("/history-list")
-                    }
-                    hitSlop={12}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.showAll, { color: colors.accent }]}>
-                      {t("history.all")}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-              {loading ? (
-                <ActivityIndicator color={colors.accent} style={styles.state} />
-              ) : error && items.length === 0 ? (
-                <Pressable
-                  onPress={reload}
-                  style={styles.state}
-                  accessibilityRole="button"
-                >
-                  <Text
-                    style={[styles.emptyHint, { color: colors.textSecondary }]}
-                  >
-                    {t("history.loadError")}
-                  </Text>
-                  <Text style={[styles.showAll, { color: colors.accent }]}>
-                    {t("history.retry")}
-                  </Text>
-                </Pressable>
-              ) : recentItems.length === 0 ? (
-                <Text
-                  style={[
-                    styles.state,
-                    styles.emptyHint,
-                    { color: colors.textTertiary },
-                  ]}
-                >
-                  {t("history.empty")}
-                </Text>
-              ) : (
-                recentItems.map((item) => (
-                  <HistoryRow
-                    key={item.key}
-                    item={item}
-                    title={getTitle(item)}
-                    date={formatDay(
-                      item.dayKey,
-                      i18n.language,
-                      months,
-                      "short",
-                    )}
-                    onPress={openItem}
-                  />
-                ))
-              )}
-            </View>
-          </>
-        ) : (
-          <View style={styles.yearGrid}>
-            {[0, 3, 6, 9].map((start) => (
-              <View key={start} style={styles.yearRow}>
-                {[start, start + 1, start + 2].map((m) => (
-                  <MiniMonth
-                    key={m}
-                    year={year}
-                    month={m}
-                    todayKey={
-                      todayKey.startsWith(toMonthKey(year, m))
-                        ? todayKey
-                        : undefined
-                    }
-                    recordsCount={countByMonth.get(toMonthKey(year, m)) ?? 0}
-                    countByDay={countByDay}
-                    onPress={openMonth}
-                  />
-                ))}
-              </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
+      />
 
-      {canEdit && (
+      <TabHeader title={t("tabs.history")} />
+
+      {/* The empty state has its own button. */}
+      {canEdit && items.length > 0 && (
         <Pressable
           style={({ pressed }) => [
             styles.fab,
             { backgroundColor: colors.accent, shadowColor: colors.shadow },
             pressed && styles.fabPressed,
           ]}
-          onPress={() => router.push("/add-record")}
+          onPress={openAdd}
           accessibilityRole="button"
           accessibilityLabel={t("tooth.addRecord")}
         >
@@ -268,43 +198,36 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  toggleRow: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 4,
-    alignItems: "center",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-  },
-  navBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 18,
-  },
-  headerTitle: { fontSize: 18, fontWeight: "700" },
+  root: { flex: 1 },
   // Leaves room for the tab bar and the add button.
-  content: { paddingBottom: 172 },
-  yearGrid: { paddingHorizontal: 10, gap: 6 },
-  yearRow: { flexDirection: "row", gap: 6 },
-  recentSection: { marginTop: 16, paddingHorizontal: 16 },
-  recentHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
+  content: { paddingTop: 6, paddingBottom: 172 },
+  row: { paddingHorizontal: PAGE_PADDING },
+  month: {
+    paddingHorizontal: PAGE_PADDING,
+    paddingVertical: 10,
+    fontSize: 15,
+    fontWeight: "700",
   },
-  recentTitle: { flex: 1, fontSize: 15, fontWeight: "700", marginRight: 8 },
-  showAll: { fontSize: 14, fontWeight: "600" },
-  state: { paddingVertical: 12, alignItems: "center", gap: 6 },
-  emptyHint: { fontSize: 14, textAlign: "center" },
+  empty: {
+    alignItems: "center",
+    paddingTop: 72,
+    paddingHorizontal: PAGE_PADDING,
+    gap: 12,
+  },
+  emptyText: { fontSize: 15, lineHeight: 21, textAlign: "center" },
+  emptyAdd: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    marginTop: 4,
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    borderRadius: 16,
+  },
+  retry: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
+  action: { fontSize: 15, fontWeight: "600" },
+  pressed: { opacity: 0.6 },
   fab: {
     position: "absolute",
     right: 20,

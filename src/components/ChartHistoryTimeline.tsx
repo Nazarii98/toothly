@@ -23,7 +23,8 @@ import { useReduceMotion } from "./ChartHistoryMotion";
 
 const ROW_HEIGHT = 42;
 const CHIP_WIDTH = 70;
-const YEAR_WIDTH = 42;
+/** With the year. */
+const LONG_CHIP_WIDTH = 104;
 const GAP = 6;
 const FADE_WIDTH = 28;
 
@@ -72,7 +73,7 @@ const Chip = memo(function Chip({
           style={[
             styles.chip,
             {
-              backgroundColor: selected ? colors.accent : colors.statusOptionBg,
+              backgroundColor: selected ? colors.accent : undefined,
             },
             pressed && styles.pressed,
           ]}
@@ -95,14 +96,7 @@ const Chip = memo(function Chip({
   );
 });
 
-/** Some themes shorten white to three digits. */
-function toLongHex(hex: string): string {
-  return hex.length === 4
-    ? `#${[...hex.slice(1)].map((c) => c + c).join("")}`
-    : hex;
-}
-
-/** Days with changes, one chip each, with the year shown where it changes. */
+/** Days with changes, one chip each. Days of other years also name the year. */
 export function ChartHistoryTimeline({
   days,
   longDates,
@@ -114,40 +108,41 @@ export function ChartHistoryTimeline({
   const { colors } = useAppTheme();
   const { fontScale } = useWindowDimensions();
   const scale = Math.min(Math.max(fontScale, 1), maxFontScale);
-  const chipWidth = CHIP_WIDTH * scale;
-  const yearWidth = YEAR_WIDTH * scale;
   const scroller = useRef<ScrollView>(null);
   const [viewport, setViewport] = useState(0);
 
   // Positions are computed, not measured, so the list can open on any day.
-  const { chips, years, contentWidth } = useMemo(() => {
+  const { chips, contentWidth } = useMemo(() => {
     const months = t("history.monthsShort", {
       returnObjects: true,
     }) as string[];
-    const yearLabels: { year: number; left: number }[] = [];
+    const currentYear = new Date().getFullYear();
     let x = 0;
     const items = days.map((day) => {
       const date = new Date(day);
       const year = date.getFullYear();
-      if (yearLabels[yearLabels.length - 1]?.year !== year) {
-        yearLabels.push({ year, left: x });
-        x += yearWidth;
-      }
+      const label = formatDay(toDayKey(date), i18n.language, months, "short");
+      const isCurrent = year === currentYear;
       const left = x;
-      x += chipWidth + GAP;
+      const width = (isCurrent ? CHIP_WIDTH : LONG_CHIP_WIDTH) * scale;
+      x += width + GAP;
       return {
         day,
         left,
-        label: formatDay(toDayKey(date), i18n.language, months, "short"),
+        width,
+        label: isCurrent ? label : `${label} ${year}`,
       };
     });
-    return { chips: items, years: yearLabels, contentWidth: x - GAP };
-  }, [days, chipWidth, yearWidth, i18n.language, t]);
+    return { chips: items, contentWidth: x - GAP };
+  }, [days, scale, i18n.language, t]);
 
   // Half a viewport of space on both sides lets every day be centred, the first
   // and the last included, so the selected chip is never cut.
-  const side = Math.max(0, (viewport - chipWidth) / 2);
-  const offset = chips[index].left;
+  const sideFor = (width: number) => Math.max(0, (viewport - width) / 2);
+  const start = sideFor(chips[0].width);
+  const end = sideFor(chips[chips.length - 1].width);
+  const current = chips[index];
+  const offset = start + current.left - sideFor(current.width);
 
   const still = useReduceMotion();
   const scrolledOnce = useRef(false);
@@ -168,36 +163,23 @@ export function ChartHistoryTimeline({
   }, [onChange]);
   const selectDay = useCallback((i: number) => latestOnChange.current(i), []);
 
-  const solid = colors.card;
-  const clear = hexToRgba(toLongHex(colors.card), 0);
+  const solid = colors.statusOptionBg;
+  const clear = hexToRgba(solid, 0);
 
   return (
     <View style={[styles.row, { height: ROW_HEIGHT * scale }]}>
+      <View style={[styles.track, { backgroundColor: solid }]} />
       <ScrollView
         ref={scroller}
         horizontal
         style={styles.list}
         showsHorizontalScrollIndicator={false}
         onLayout={(e) => setViewport(e.nativeEvent.layout.width)}
-        contentContainerStyle={{ width: contentWidth + side * 2 }}
+        contentContainerStyle={{ width: start + contentWidth + end }}
       >
         {/* Mounted once the width is known, already scrolled to the day. */}
         {viewport > 0 && (
           <>
-            {years.map(({ year, left }) => (
-              <View
-                key={year}
-                style={[styles.year, { left: side + left, width: yearWidth }]}
-              >
-                <Text
-                  style={[styles.yearText, { color: colors.textTertiary }]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={maxFontScale}
-                >
-                  {year}
-                </Text>
-              </View>
-            ))}
             {chips.map((chip, i) => (
               <Chip
                 key={chip.day}
@@ -205,8 +187,8 @@ export function ChartHistoryTimeline({
                 label={chip.label}
                 longDate={longDates[i]}
                 selected={i === index}
-                left={side + chip.left}
-                width={chipWidth}
+                left={start + chip.left}
+                width={chip.width}
                 maxFontScale={maxFontScale}
                 onPress={selectDay}
               />
@@ -233,19 +215,34 @@ export function ChartHistoryTimeline({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row" },
-  list: { flex: 1 },
-  fade: { position: "absolute", top: 0, bottom: 0, width: FADE_WIDTH },
-  fadeStart: { left: 0 },
-  fadeEnd: { right: 0 },
-  pressed: { opacity: 0.6 },
-  year: {
+  row: { flexDirection: "row", marginHorizontal: 12 },
+  // Lower than the row, which is all touchable.
+  track: {
     position: "absolute",
-    top: 0,
-    bottom: 0,
-    justifyContent: "center",
+    top: "10%",
+    bottom: "10%",
+    left: 0,
+    right: 0,
+    borderRadius: 999,
   },
-  yearText: { fontSize: 12, fontWeight: "600" },
+  list: { flex: 1, borderRadius: 999 },
+  fade: {
+    position: "absolute",
+    top: "10%",
+    bottom: "10%",
+    width: FADE_WIDTH,
+  },
+  fadeStart: {
+    left: 0,
+    borderTopLeftRadius: 999,
+    borderBottomLeftRadius: 999,
+  },
+  fadeEnd: {
+    right: 0,
+    borderTopRightRadius: 999,
+    borderBottomRightRadius: 999,
+  },
+  pressed: { opacity: 0.6 },
   // The whole row height is touchable, the pill inside it is smaller.
   chipArea: {
     position: "absolute",
@@ -254,7 +251,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chip: {
-    height: "72%",
+    height: "66%",
     borderRadius: 999,
     paddingHorizontal: 6,
     alignItems: "center",

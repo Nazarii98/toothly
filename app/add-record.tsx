@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
@@ -11,7 +12,10 @@ import {
   RecordPlaceholder,
   TargetCard,
 } from "../src/components/RecordForm";
-import { ToothStatusField } from "../src/components/ToothStatusField";
+import {
+  pickOfferedType,
+  RecordTypeField,
+} from "../src/components/RecordTypeField";
 import { ToothTargetPicker } from "../src/components/ToothTargetPicker";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
@@ -25,8 +29,9 @@ import {
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
+import { recordTypeFields, type RecordType } from "../src/utils/toothRecords";
 
-const DEFAULT_CATEGORY = "checkup";
+const DEFAULT_PROCEDURE = "checkup";
 
 export default function AddRecordModal() {
   const { t } = useTranslation();
@@ -57,23 +62,23 @@ export default function AddRecordModal() {
   const [date, setDate] = useState(openedAt);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
-  const [chosenCategory, setCategory] = useState(DEFAULT_CATEGORY);
-  const [chosenType, setProcedureType] = useState(DEFAULT_CATEGORY);
-  const [chosenStatus, setStatusAfter] = useState<string | undefined>();
+  const [chosenType, setType] = useState<RecordType>();
+  const [chosenProcedure, setProcedureType] = useState(DEFAULT_PROCEDURE);
 
-  const category = pickOffered(
+  const type = pickOfferedType(
+    chosenType,
+    undefined,
+    statusMaps,
     toothCategoryMaps,
-    chosenCategory,
-    DEFAULT_CATEGORY,
   );
   const procedureType = pickOffered(
     globalCategoryMaps,
-    chosenType,
-    DEFAULT_CATEGORY,
+    chosenProcedure,
+    DEFAULT_PROCEDURE,
   );
-  const statusAfter = pickOffered(statusMaps, chosenStatus, undefined);
 
   const isGeneral = target === null;
+  const typeMissing = !isGeneral && !type;
 
   // Losing access switches the active profile; never save into another person's.
   const [openedProfile, setOpenedProfile] = useState(profileId);
@@ -83,6 +88,11 @@ export default function AddRecordModal() {
 
   const save = () => {
     if (!canSave) return;
+    // Also reached from the "unsaved changes" question, not only the button.
+    if (typeMissing) {
+      Alert.alert(t("record.typeRequired"));
+      return;
+    }
     leave(() => {
       const base = {
         // An untouched date means "now", so the record sorts after recent ones.
@@ -100,8 +110,7 @@ export default function AddRecordModal() {
             })
           : addToothEvent(target, {
               ...base,
-              category,
-              ...(statusAfter ? { statusAfter } : null),
+              ...(type ? recordTypeFields(type) : null),
               ...(user ? { changedBy: user.uid } : null),
               ...(user?.email ? { changedByEmail: user.email } : null),
             }),
@@ -115,8 +124,8 @@ export default function AddRecordModal() {
       !isSameDay(date, openedAt) ||
       target !== lockedTooth ||
       (isGeneral
-        ? title.trim().length > 0 || procedureType !== DEFAULT_CATEGORY
-        : category !== DEFAULT_CATEGORY || !!statusAfter));
+        ? title.trim().length > 0 || procedureType !== DEFAULT_PROCEDURE
+        : !!type));
 
   const { leave } = useUnsavedChangesGuard(isDirty, save);
 
@@ -144,6 +153,7 @@ export default function AddRecordModal() {
       <RecordFormLayout
         canSave={canSave}
         onSave={save}
+        blockedReason={typeMissing ? t("record.typeRequired") : undefined}
         notice={
           profileChanged
             ? t("record.profileChanged")
@@ -172,15 +182,24 @@ export default function AddRecordModal() {
             onManage={openManage}
           />
         ) : (
-          <CategoryField
-            label={t("record.categoryLabel")}
-            value={category}
-            onChange={setCategory}
-            maps={toothCategoryMaps}
+          <RecordTypeField
+            value={type}
+            onChange={setType}
+            statusMaps={statusMaps}
+            categoryMaps={toothCategoryMaps}
+            otherEvents={data.teeth[target]?.events ?? []}
+            date={date === openedAt ? new Date() : date}
             disabled={readOnly}
             onManage={openManage}
           />
         )}
+
+        <DateCard
+          label={t("record.dateLabel")}
+          date={date}
+          onChange={setDate}
+          disabled={readOnly}
+        />
 
         <FormCard title={t("common.details")}>
           {isGeneral && (
@@ -199,25 +218,6 @@ export default function AddRecordModal() {
             multiline
           />
         </FormCard>
-
-        <DateCard
-          label={t("record.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={readOnly}
-        />
-
-        {target !== null && (
-          <ToothStatusField
-            value={statusAfter}
-            onChange={setStatusAfter}
-            maps={statusMaps}
-            otherEvents={data.teeth[target]?.events ?? []}
-            date={date === openedAt ? new Date() : date}
-            disabled={readOnly}
-            onManage={openManage}
-          />
-        )}
       </RecordFormLayout>
 
       <ToothTargetPicker

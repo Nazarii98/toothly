@@ -1,53 +1,60 @@
 import { useCallback, useMemo } from "react";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useAuth } from "../AuthProvider";
 import { useProfileData } from "./useProfileData";
 import { buildHistoryItems, type HistoryItem } from "../utils/historyItems";
+import { describeRecord, type RecordSummary } from "../utils/toothRecords";
 
-/** Records of the current profile, shared by the calendar and the list. */
+/** Records of the current profile and how to show and open them. */
 export function useHistoryRecords() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const profile = useProfileData();
-  const { data, canEdit, toothCategoryMaps, globalCategoryMaps } = profile;
+  const { data, statusMaps, toothCategoryMaps, globalCategoryMaps } = profile;
   const router = useRouter();
+  const ownEmail = user?.email;
 
   const items = useMemo(() => buildHistoryItems(data), [data]);
 
-  const getTitle = useCallback(
-    (item: HistoryItem): string => {
+  const describe = useCallback(
+    (item: HistoryItem): RecordSummary & { author?: string } => {
       if (item.type === "global") {
-        const { title, type } = item.data;
-        return title || (globalCategoryMaps.labels[type] ?? type);
+        const { title, type, notes } = item.data;
+        const typeLabel =
+          globalCategoryMaps.labels[type] ?? t("statuses.deletedCategory");
+        return {
+          title: title || typeLabel,
+          detail: title && title !== typeLabel ? typeLabel : undefined,
+          notes: notes || undefined,
+        };
       }
-      const { category, title } = item.data;
-      return category
-        ? (toothCategoryMaps.labels[category] ?? category)
-        : (title ?? "—");
+      const { changedByEmail } = item.data;
+      return {
+        ...describeRecord(item.data, statusMaps, toothCategoryMaps, t),
+        author:
+          changedByEmail && changedByEmail !== ownEmail
+            ? changedByEmail
+            : undefined,
+      };
     },
-    [toothCategoryMaps, globalCategoryMaps],
+    [statusMaps, toothCategoryMaps, globalCategoryMaps, ownEmail, t],
   );
 
-  // Viewers cannot edit, so they get the read-only screens.
+  // Both screens are read-only for viewers.
   const openItem = useCallback(
-    (item: HistoryItem) => {
-      if (item.type === "global") {
-        if (!canEdit) return router.push("/global-detail");
-        return router.push({
-          pathname: "/edit-global",
-          params: { id: item.data.id },
-        });
-      }
-      if (!canEdit) {
-        return router.push({
-          pathname: "/tooth/[id]",
-          params: { id: item.toothId },
-        });
-      }
-      router.push({
-        pathname: "/edit-record",
-        params: { toothId: item.toothId, changeId: item.data.id },
-      });
-    },
-    [canEdit, router],
+    (item: HistoryItem) =>
+      item.type === "global"
+        ? router.push({
+            pathname: "/edit-global",
+            params: { id: item.data.id },
+          })
+        : router.push({
+            pathname: "/edit-record",
+            params: { toothId: item.toothId, changeId: item.data.id },
+          }),
+    [router],
   );
 
-  return { ...profile, items, getTitle, openItem };
+  return { ...profile, items, describe, openItem };
 }

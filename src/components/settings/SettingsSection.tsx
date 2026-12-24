@@ -1,7 +1,7 @@
 import React, { Children } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useAppTheme } from "../../theme";
+import { cardSurface, useAppTheme } from "../../theme";
 
 export function SettingsSection({
   title,
@@ -21,12 +21,7 @@ export function SettingsSection({
           {title}
         </Text>
       )}
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.card, shadowColor: colors.shadow },
-        ]}
-      >
+      <View style={[styles.card, cardSurface(colors)]}>
         {Children.toArray(children).map((child, i) => (
           <React.Fragment key={i}>
             {i > 0 && (
@@ -124,10 +119,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 20,
     overflow: "hidden",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 70 },
   row: { flexDirection: "row", alignItems: "center", padding: 16 },

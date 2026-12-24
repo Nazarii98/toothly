@@ -1,8 +1,8 @@
 import React, { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { useAppTheme } from "../../theme";
-import type { PresetName } from "./engine/pose";
+import { useAppTheme } from "../theme";
+import type { PresetName } from "./dental3d/engine/pose";
 
 /** Jaw outlines on a 24x24 grid, as seen in the matching view. */
 const ICONS: Record<PresetName, string> = {
@@ -14,13 +14,15 @@ const ICONS: Record<PresetName, string> = {
 
 const EDGE = 14;
 
-/** The corners are the only places the arches leave free in every view. */
+/** The bottom corners are the only places the arches leave free in every view. */
 const CORNERS = [
   { side: "left", presets: ["front", "both"] },
   { side: "right", presets: ["upper", "lower"] },
 ] as const;
 
 type Props = {
+  /** The chart is flat and has no front view. */
+  flat?: boolean;
   /** Stays on while the model is turned by hand: it is still the same view. */
   active: PresetName;
   onSelect: (preset: PresetName) => void;
@@ -31,6 +33,7 @@ type Props = {
  * readers, which get every tooth as a button whatever the camera shows.
  */
 export const PresetButtons = memo(function PresetButtons({
+  flat = false,
   active,
   onSelect,
 }: Props) {
@@ -43,32 +46,34 @@ export const PresetButtons = memo(function PresetButtons({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {presets.map((preset) => (
-        <Pressable
-          key={preset}
-          testID={`chart3d-${preset}`}
-          onPress={() => onSelect(preset)}
-          hitSlop={4}
-          style={({ pressed }) => [
-            styles.button,
-            preset === active
-              ? { backgroundColor: colors.accent, borderColor: colors.accent }
-              : { backgroundColor: colors.card, borderColor: colors.border },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Svg width={20} height={20} viewBox="0 0 24 24">
-            <Path
-              d={ICONS[preset]}
-              stroke={preset === active ? colors.onAccent : colors.accent}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </Svg>
-        </Pressable>
-      ))}
+      {presets.map((preset) =>
+        flat && preset === "front" ? null : (
+          <Pressable
+            key={preset}
+            testID={`chart-${preset}`}
+            onPress={() => onSelect(preset)}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.button,
+              preset === active
+                ? { backgroundColor: colors.accent, borderColor: colors.accent }
+                : { backgroundColor: colors.card, borderColor: colors.border },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path
+                d={ICONS[preset]}
+                stroke={preset === active ? colors.onAccent : colors.accent}
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            </Svg>
+          </Pressable>
+        ),
+      )}
     </View>
   ));
 });

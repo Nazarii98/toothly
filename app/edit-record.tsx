@@ -3,7 +3,6 @@ import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
-import { CategoryField } from "../src/components/CategoryField";
 import {
   DateCard,
   DeleteButton,
@@ -13,7 +12,11 @@ import {
   RecordPlaceholder,
   TargetCard,
 } from "../src/components/RecordForm";
-import { ToothStatusField } from "../src/components/ToothStatusField";
+import {
+  isSameType,
+  pickOfferedType,
+  RecordTypeField,
+} from "../src/components/RecordTypeField";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
 import { deleteToothEvent, updateToothEvent } from "../src/store/teethStore";
@@ -22,10 +25,14 @@ import {
   firstParam,
   isSameDay,
   parseDate,
-  pickOffered,
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
+import {
+  describeRecord,
+  getRecordType,
+  recordTypeFields,
+} from "../src/utils/toothRecords";
 
 export default function EditRecordScreen() {
   const { t } = useTranslation();
@@ -77,21 +84,20 @@ function EditRecordForm({
     useProfileData();
 
   const initialNotes = initial.notes ?? "";
-  const initialCategory = initial.category ?? "checkup";
+  // Missing in old records that have only a title; they may stay without one.
+  const [initialType] = useState(() => getRecordType(initial));
   const [initialDate] = useState(() => parseDate(initial.date));
   const [notes, setNotes] = useState(initialNotes);
-  const [chosenCategory, setCategory] = useState(initialCategory);
-  const [chosenStatus, setStatusAfter] = useState(initial.statusAfter);
+  const [chosenType, setType] = useState(initialType);
   const [date, setDate] = useState(initialDate);
 
-  // The record's own values stay valid even when archived and no longer offered.
-  const category = pickOffered(
+  // The record's own type stays valid even when archived and no longer offered.
+  const type = pickOfferedType(
+    chosenType,
+    initialType,
+    statusMaps,
     toothCategoryMaps,
-    chosenCategory,
-    initialCategory,
   );
-  const statusAfter =
-    chosenStatus && pickOffered(statusMaps, chosenStatus, initial.statusAfter);
 
   const canSave = canEdit && !deleted;
   // Same rule as the tooth screen, plus records saved before authors were stored.
@@ -100,11 +106,18 @@ function EditRecordForm({
     (role === "owner" || !initial.changedBy || initial.changedBy === user?.uid);
 
   const notesChanged = notes.trim() !== initialNotes.trim();
-  const categoryChanged = category !== initialCategory;
-  const statusChanged = statusAfter !== initial.statusAfter;
+  // An untouched type keeps both fields of an older record that has both.
+  const typeFields =
+    type && !isSameType(type, initialType) ? recordTypeFields(type) : null;
   const dateChanged = !isSameDay(date, initialDate);
-  const hasChanges =
-    notesChanged || categoryChanged || statusChanged || dateChanged;
+  const hasChanges = notesChanged || !!typeFields || dateChanged;
+
+  const describe = (event: ToothEvent) =>
+    describeRecord(event, statusMaps, toothCategoryMaps, t);
+  // What else the record will say once saved: the form has no field for it.
+  const detail = type
+    ? describe({ ...initial, ...typeFields }).detail
+    : initial.title;
 
   const save = () => {
     if (!canSave) return;
@@ -114,8 +127,7 @@ function EditRecordForm({
       saveInBackground(
         updateToothEvent(toothId, initial.id, {
           ...(notesChanged ? { notes: notes.trim() || undefined } : null),
-          ...(categoryChanged ? { category } : null),
-          ...(statusChanged ? { statusAfter } : null),
+          ...typeFields,
           ...(dateChanged ? { date: toPastISO(date) } : null),
         }),
       );
@@ -128,24 +140,17 @@ function EditRecordForm({
   );
 
   const handleDelete = () => {
-    Alert.alert(
-      t("record.deleteTitle"),
-      toothCategoryMaps.labels[category] ?? t("statuses.deletedCategory"),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("common.delete"),
-          style: "destructive",
-          onPress: () =>
-            leave(() =>
-              saveInBackground(deleteToothEvent(toothId, initial.id)),
-            ),
-        },
-      ],
-    );
+    Alert.alert(t("record.deleteTitle"), describe(initial).title, [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.delete"),
+        style: "destructive",
+        onPress: () =>
+          leave(() => saveInBackground(deleteToothEvent(toothId, initial.id))),
+      },
+    ]);
   };
 
-  const openManage = () => router.push("/statuses");
   const readOnly = !!data && !canEdit;
   const notice = leaving
     ? undefined
@@ -168,13 +173,26 @@ function EditRecordForm({
           value={`${toothId} · ${t(`toothNames.${toothId[1]}`, { defaultValue: "" })}`}
         />
 
-        <CategoryField
-          label={t("record.categoryLabel")}
-          value={category}
-          onChange={setCategory}
-          maps={toothCategoryMaps}
+        <RecordTypeField
+          value={type}
+          stored={initialType}
+          onChange={setType}
+          statusMaps={statusMaps}
+          categoryMaps={toothCategoryMaps}
+          otherEvents={(data?.teeth[toothId]?.events ?? []).filter(
+            (e) => e.id !== initial.id,
+          )}
+          date={date}
+          detail={detail}
           disabled={!canSave}
-          onManage={openManage}
+          onManage={() => router.push("/statuses")}
+        />
+
+        <DateCard
+          label={t("record.dateLabel")}
+          date={date}
+          onChange={setDate}
+          disabled={!canSave}
         />
 
         <FormCard title={t("common.details")}>
@@ -186,25 +204,6 @@ function EditRecordForm({
             multiline
           />
         </FormCard>
-
-        <DateCard
-          label={t("record.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={!canSave}
-        />
-
-        <ToothStatusField
-          value={statusAfter}
-          onChange={setStatusAfter}
-          maps={statusMaps}
-          otherEvents={(data?.teeth[toothId]?.events ?? []).filter(
-            (e) => e.id !== initial.id,
-          )}
-          date={date}
-          disabled={!canSave}
-          onManage={openManage}
-        />
 
         {canDelete && (
           <DeleteButton

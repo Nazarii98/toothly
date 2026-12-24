@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
   AccessibilityInfo,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -11,25 +12,25 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import {
   getDayChanges,
-  limitDayChanges,
   type ChartHistory,
+  type DayChange,
 } from "../chartHistory";
-import { useAppTheme } from "../theme";
+import { cardSurface, useAppTheme } from "../theme";
+import { hexToRgba } from "../types";
+import { outlineColor, UNKNOWN_COLOR } from "../utils/colors";
 import { formatLongDate } from "../utils/recordForm";
 import { FadeIn } from "./ChartHistoryMotion";
 import { ChartHistoryTimeline } from "./ChartHistoryTimeline";
+import { StatusDot } from "./StatusDot";
 
 /** The slot under the chart has a fixed height, so its text grows only so far. */
 const MAX_FONT_SCALE = 1.3;
-const PANEL_HEIGHT = 120;
-const MAX_TEETH_SHOWN = 4;
-/** Custom statuses can have long names, which would push the others out. */
-const MAX_LABEL_LENGTH = 20;
+const PANEL_HEIGHT = 138;
 
 type Props = {
   history: ChartHistory;
   statusLabels: Record<string, string>;
-  /** Solid status colours, the same as in the legend. */
+  /** Solid status colours, the same on every screen. */
   statusColors: Record<string, string>;
   /** Index of the viewed day, or null for today. */
   dayIndex: number | null;
@@ -59,38 +60,14 @@ export function ChartHistoryPanel({
   const { days } = history;
   const lastIndex = days.length - 1;
 
-  const describeDay = useCallback(
-    (index: number, full: boolean) => {
-      const { shown, hiddenCount } = limitDayChanges(
-        getDayChanges(history, days[index]),
-        full ? Infinity : MAX_TEETH_SHOWN,
-      );
-      const parts = shown.map(({ status, teeth }) => {
-        const label = statusLabels[status] ?? t("statuses.deletedStatus");
-        return {
-          key: status,
-          color: statusColors[status] ?? "#999",
-          text: t(
-            teeth.length > 1 ? "chart.teethChange" : "chart.toothChange",
-            {
-              teeth: teeth.join(", "),
-              status:
-                full || label.length <= MAX_LABEL_LENGTH
-                  ? label
-                  : `${label.slice(0, MAX_LABEL_LENGTH - 1).trimEnd()}…`,
-            },
-          ),
-        };
-      });
-      const more =
-        hiddenCount > 0 ? t("chart.moreTeeth", { n: hiddenCount }) : "";
-      return { parts, more };
-    },
-    [history, days, statusLabels, statusColors, t],
-  );
   const speakDay = (index: number) =>
-    describeDay(index, true)
-      .parts.map((part) => part.text)
+    getDayChanges(history, days[index])
+      .map(({ status, teeth }) =>
+        t(teeth.length > 1 ? "chart.teethChange" : "chart.toothChange", {
+          teeth: teeth.join(", "),
+          status: statusLabels[status] ?? t("statuses.deletedStatus"),
+        }),
+      )
       .join("; ");
 
   const longDates = useMemo(
@@ -109,34 +86,17 @@ export function ChartHistoryPanel({
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
 
-  // One line of text rather than a row of views, so that it is cut only once.
-  const renderChanges = (index: number, lines: number) => {
-    const { parts, more } = describeDay(index, false);
-    return (
-      <Text
-        style={[styles.changes, { color: colors.text }]}
-        numberOfLines={lines}
-        maxFontSizeMultiplier={MAX_FONT_SCALE}
-        accessibilityLabel={speakDay(index)}
-      >
-        {parts.map((part, i) => (
-          <Text key={part.key}>
-            {i > 0 && "    "}
-            <Text style={[styles.dot, { color: part.color }]}>{"●  "}</Text>
-            {part.text}
-          </Text>
-        ))}
-        {more !== "" && (
-          <Text style={{ color: colors.textSecondary }}>{`    ${more}`}</Text>
-        )}
-      </Text>
-    );
-  };
+  const renderChanges = (index: number, centered: boolean) => (
+    <DayChanges
+      changes={getDayChanges(history, days[index])}
+      spoken={speakDay(index)}
+      statusLabels={statusLabels}
+      statusColors={statusColors}
+      centered={centered}
+    />
+  );
 
-  const cardStyle = [
-    styles.card,
-    { backgroundColor: colors.card, shadowColor: colors.shadow },
-  ];
+  const cardStyle = [styles.card, cardSurface(colors)];
 
   if (dayIndex === null) {
     const lastChange = t("chart.lastChange", { date: longDates[lastIndex] });
@@ -158,7 +118,7 @@ export function ChartHistoryPanel({
             >
               {lastChange}
             </Text>
-            {renderChanges(lastIndex, 2)}
+            {renderChanges(lastIndex, false)}
           </View>
         </View>
       );
@@ -218,16 +178,27 @@ export function ChartHistoryPanel({
             if (next >= 0 && next <= lastIndex) onChangeDay(next);
           }}
         >
-          <Ionicons name="time-outline" size={18} color={colors.accent} />
-          <Text
-            style={[styles.titleText, { color: colors.accent }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
-          >
-            {title}
-          </Text>
+          <View style={[styles.icon, { backgroundColor: colors.accentBg }]}>
+            <Ionicons name="time-outline" size={19} color={colors.accent} />
+          </View>
+          <View style={styles.titleTexts}>
+            <Text
+              style={[styles.caption, { color: colors.textSecondary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              {t("chart.stateOn")}
+            </Text>
+            <Text
+              style={[styles.date, { color: colors.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              {longDates[dayIndex]}
+            </Text>
+          </View>
         </View>
         <Pressable
           onPress={() => onChangeDay(null)}
@@ -253,23 +224,77 @@ export function ChartHistoryPanel({
       />
 
       <View style={styles.footer}>
-        <FadeIn key={days[dayIndex]}>{renderChanges(dayIndex, 2)}</FadeIn>
+        <FadeIn key={days[dayIndex]}>{renderChanges(dayIndex, true)}</FadeIn>
       </View>
     </FadeIn>
   );
 }
 
+/** One pill per status set that day; they scroll when there are many. */
+function DayChanges({
+  changes,
+  spoken,
+  statusLabels,
+  statusColors,
+  centered,
+}: {
+  changes: DayChange[];
+  spoken: string;
+  statusLabels: Record<string, string>;
+  statusColors: Record<string, string>;
+  /** In the middle of the card, with space at both ends when it scrolls. */
+  centered: boolean;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useAppTheme();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      alwaysBounceHorizontal={false}
+      style={styles.changes}
+      contentContainerStyle={[
+        styles.changesContent,
+        centered && styles.changesCentered,
+      ]}
+    >
+      <View
+        style={styles.changesContent}
+        accessible
+        accessibilityLabel={spoken}
+      >
+        {changes.map(({ status, teeth }) => {
+          const color = statusColors[status] ?? UNKNOWN_COLOR;
+          return (
+            <View
+              key={status}
+              style={[
+                styles.change,
+                {
+                  backgroundColor: hexToRgba(color, 0.16),
+                  borderColor: hexToRgba(outlineColor(color, colors), 0.45),
+                },
+              ]}
+            >
+              <StatusDot color={color} size={8} />
+              <Text
+                style={[styles.changeText, { color: colors.text }]}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+              >
+                <Text style={styles.changeTeeth}>{teeth.join(", ")}</Text>
+                {`  ${statusLabels[status] ?? t("statuses.deletedStatus")}`}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
-  // The same surface as the hint card below.
-  card: {
-    marginHorizontal: 16,
-    borderRadius: 14,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
-  },
+  card: { marginHorizontal: 16, borderRadius: 20 },
   entry: {
     minHeight: 64,
     paddingHorizontal: 14,
@@ -288,24 +313,49 @@ const styles = StyleSheet.create({
   entryText: { flex: 1, gap: 2 },
   entryTitle: { fontSize: 15, lineHeight: 19, fontWeight: "600" },
   entrySubtitle: { fontSize: 13, lineHeight: 17 },
-  past: { flex: 1, paddingTop: 9, paddingBottom: 8 },
+  past: { flex: 1, paddingTop: 10, paddingBottom: 12 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingLeft: 14,
-    paddingRight: 10,
+    paddingHorizontal: 12,
+    marginBottom: 5,
   },
-  title: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6 },
-  titleText: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: "700" },
-  close: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  title: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  icon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  footer: { flex: 1, justifyContent: "center", paddingHorizontal: 14 },
-  changes: { fontSize: 13, lineHeight: 17, fontWeight: "600" },
-  dot: { fontSize: 10 },
+  titleTexts: { flex: 1 },
+  caption: { fontSize: 12, lineHeight: 15 },
+  date: { fontSize: 17, lineHeight: 21, fontWeight: "700" },
+  close: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  footer: { flex: 1, justifyContent: "flex-end" },
+  changes: { flexGrow: 0 },
+  changesContent: { flexDirection: "row", gap: 6 },
+  changesCentered: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  change: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  changeText: { fontSize: 13, lineHeight: 17, fontWeight: "500" },
+  changeTeeth: { fontWeight: "700", fontVariant: ["tabular-nums"] },
 });

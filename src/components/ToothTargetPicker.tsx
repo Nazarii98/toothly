@@ -43,7 +43,7 @@ export function ToothTargetPicker({
           <Ionicons
             name="medical"
             size={16}
-            color={active ? colors.accent : colors.chevron}
+            color={active ? colors.accent : colors.textTertiary}
           />
         )}
         <Text

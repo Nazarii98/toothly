@@ -35,7 +35,7 @@ export function ModalActions({
         disabled={busy}
         accessibilityRole="button"
       >
-        <Text style={[styles.text, { color: colors.textTertiary }]}>
+        <Text style={[styles.text, { color: colors.textSecondary }]}>
           {t("common.cancel")}
         </Text>
       </Pressable>

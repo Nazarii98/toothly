@@ -31,7 +31,6 @@ function SubmitButton({
   onPress: () => void;
 }) {
   const { colors } = useAppTheme();
-  const textColor = destructive ? colors.white : colors.onAccent;
   return (
     <Pressable
       style={[
@@ -46,8 +45,8 @@ function SubmitButton({
       accessibilityRole="button"
       accessibilityState={{ disabled: busy, busy }}
     >
-      {busy && <ActivityIndicator size="small" color={textColor} />}
-      <Text style={[styles.submitText, { color: textColor }]}>
+      {busy && <ActivityIndicator size="small" color={colors.onAccent} />}
+      <Text style={[styles.submitText, { color: colors.onAccent }]}>
         {busy ? busyLabel : label}
       </Text>
     </Pressable>

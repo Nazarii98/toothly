@@ -16,21 +16,22 @@ import DateTimePicker, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../theme";
+import { cardSurface, useAppTheme } from "../theme";
 import { formatLongDate } from "../utils/recordForm";
-
-const FALLBACK_COLOR = "#9E9E9E";
 
 /** Scrollable form body with a pinned Save button. */
 export function RecordFormLayout({
   children,
   notice,
   canSave,
+  blockedReason,
   onSave,
 }: {
   children: React.ReactNode;
   notice?: string;
   canSave: boolean;
+  /** What is still missing; Save stays visible but cannot be pressed. */
+  blockedReason?: string;
   onSave: () => void;
 }) {
   const { t } = useTranslation();
@@ -72,16 +73,41 @@ export function RecordFormLayout({
             { borderTopColor: colors.border, paddingBottom: insets.bottom + 8 },
           ]}
         >
+          {blockedReason ? (
+            <Text
+              style={[styles.blockedReason, { color: colors.textSecondary }]}
+            >
+              {blockedReason}
+            </Text>
+          ) : null}
           <Pressable
             accessibilityRole="button"
+            accessibilityHint={blockedReason}
+            accessibilityState={{ disabled: !!blockedReason }}
+            disabled={!!blockedReason}
             style={({ pressed }) => [
               styles.saveBtn,
-              { backgroundColor: colors.accent, shadowColor: colors.accent },
+              blockedReason
+                ? { backgroundColor: colors.statusOptionBg }
+                : [
+                    styles.saveBtnRaised,
+                    {
+                      backgroundColor: colors.accent,
+                      shadowColor: colors.shadow,
+                    },
+                  ],
               pressed && styles.saveBtnPressed,
             ]}
             onPress={onSave}
           >
-            <Text style={[styles.saveBtnText, { color: colors.onAccent }]}>
+            <Text
+              style={[
+                styles.saveBtnText,
+                {
+                  color: blockedReason ? colors.textTertiary : colors.onAccent,
+                },
+              ]}
+            >
               {t("common.save")}
             </Text>
           </Pressable>
@@ -100,12 +126,7 @@ export function FormCard({
 }) {
   const { colors } = useAppTheme();
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.card, shadowColor: colors.shadow },
-      ]}
-    >
+    <View style={[styles.card, cardSurface(colors)]}>
       {title ? (
         <Text style={[styles.cardTitle, { color: colors.textSecondary }]}>
           {title}
@@ -129,11 +150,7 @@ export function TargetCard({
   const { colors } = useAppTheme();
   return (
     <Pressable
-      style={[
-        styles.card,
-        styles.cardRow,
-        { backgroundColor: colors.card, shadowColor: colors.shadow },
-      ]}
+      style={[styles.card, styles.cardRow, cardSurface(colors)]}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? "button" : "text"}
@@ -167,13 +184,11 @@ export function TargetCard({
 export function PickerField({
   label,
   value,
-  color = FALLBACK_COLOR,
   disabled = false,
   onPress,
 }: {
   label: string;
   value: string;
-  color?: string;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -191,7 +206,6 @@ export function PickerField({
       accessibilityLabel={`${label}: ${value}`}
       accessibilityState={{ disabled }}
     >
-      <View style={[styles.pickerDot, { backgroundColor: color }]} />
       <Text style={[styles.pickerText, { color: colors.text }]}>{value}</Text>
       {!disabled && (
         <Ionicons name="chevron-forward" size={18} color={colors.chevron} />
@@ -399,10 +413,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 16,
     marginBottom: 12,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   cardTitle: {
     fontSize: 13,
@@ -444,11 +454,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     gap: 12,
   },
-  pickerDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
   pickerText: {
     flex: 1,
     fontSize: 15,
@@ -471,10 +476,18 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 18,
     alignItems: "center",
+  },
+  saveBtnRaised: {
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 4,
+  },
+  blockedReason: {
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: "center",
+    marginBottom: 10,
   },
   saveBtnPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   saveBtnText: {

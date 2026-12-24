@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { RecordPlaceholder } from "../src/components/RecordForm";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useStableHeaderHeight } from "../src/hooks/useStableHeaderHeight";
-import { useAppTheme } from "../src/theme";
+import { cardSurface, useAppTheme } from "../src/theme";
 import type { GlobalProcedure } from "../src/types";
 import { formatShortDateTime } from "../src/utils/recordForm";
 
@@ -34,7 +34,7 @@ export default function GlobalDetailScreen() {
     <Pressable
       style={({ pressed }) => [
         styles.recordCard,
-        { backgroundColor: colors.card, shadowColor: colors.shadow },
+        cardSurface(colors),
         pressed && { opacity: 0.7 },
       ]}
       onPress={() => router.push(`/edit-global?id=${p.id}`)}
@@ -77,12 +77,7 @@ export default function GlobalDetailScreen() {
 
   const header = (
     <>
-      <View
-        style={[
-          styles.infoCard,
-          { backgroundColor: colors.card, shadowColor: colors.shadow },
-        ]}
-      >
+      <View style={[styles.infoCard, cardSurface(colors)]}>
         <View style={[styles.infoIcon, { backgroundColor: colors.accentBg }]}>
           <Ionicons name="medical-outline" size={24} color={colors.accent} />
         </View>
@@ -108,7 +103,8 @@ export default function GlobalDetailScreen() {
     <View
       style={[
         styles.emptyState,
-        { backgroundColor: colors.cardSecondary, shadowColor: colors.shadow },
+        cardSurface(colors),
+        { backgroundColor: colors.cardSecondary },
       ]}
     >
       <Ionicons
@@ -198,10 +194,6 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 20,
     alignItems: "center",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 2,
   },
   infoIcon: {
     width: 52,
@@ -245,10 +237,6 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 24,
     alignItems: "center",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 2,
   },
   emptyTitle: {
     fontSize: 17,
@@ -278,10 +266,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
     marginBottom: 12,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 2,
   },
   recordCardTop: {
     flexDirection: "row",

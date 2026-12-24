@@ -24,6 +24,8 @@ export interface ControllerEvents {
   /** A tooth was touched, or with null empty space or the gum. */
   onSelect: (toothId: string | null) => void;
   onFirstFrame: () => void;
+  /** After every frame: how much the model runs over the edges, 0 to 1. */
+  onOverflow: (overflow: { top: number; bottom: number }) => void;
   /** The view changed without the app asking for it. */
   onPresetChange: (preset: PresetName) => void;
 }
@@ -216,6 +218,7 @@ export class ChartController {
     const fading = this.scene.step(dt);
     const nudging = this.scene.stepNudge(dt);
     this.scene.render();
+    this.events.onOverflow(this.scene.getOverflow());
     if (!this.drawn) {
       this.drawn = true;
       this.events.onFirstFrame();

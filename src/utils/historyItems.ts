@@ -14,39 +14,33 @@ export type HistoryItem =
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** month is 0-based */
-export function toMonthKey(year: number, month: number): string {
-  return `${year}-${pad(month + 1)}`;
-}
-
-/** Day key in the device time zone. */
+/** Day key in the device time zone; empty for a date that makes no sense. */
 export function toDayKey(d: Date): string {
-  return Number.isNaN(d.getTime())
-    ? ""
-    : `${toMonthKey(d.getFullYear(), d.getMonth())}-${pad(d.getDate())}`;
+  const year = d.getFullYear();
+  // Also false for an invalid date, whose year is NaN.
+  return year >= 1000 && year <= 9999
+    ? `${year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    : "";
 }
 
-export function parseDayKey(
-  key: string | undefined,
+function parseDayKey(
+  key: string,
 ): { year: number; month: number; day: number } | null {
-  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(key ?? "");
-  if (!m) return null;
-  const month = Number(m[2]) - 1;
-  if (month < 0 || month > 11) return null;
-  return { year: Number(m[1]), month, day: m[3] ? Number(m[3]) : 1 };
+  const [year, month, day] = key.split("-").map(Number);
+  return day ? { year, month: month - 1, day } : null;
 }
 
-/** All records, newest first. Plain status changes are not records. */
+/** All records, newest first; those without a valid date come last. */
 export function buildHistoryItems(data: AppData | null): HistoryItem[] {
   if (!data) return [];
   const items: HistoryItem[] = [];
   const base = (key: string, date: string): HistoryItemBase => {
     const d = new Date(date);
-    return { key, dayKey: toDayKey(d), time: d.getTime() || 0 };
+    const dayKey = toDayKey(d);
+    return { key, dayKey, time: dayKey ? d.getTime() : -Infinity };
   };
   for (const [toothId, record] of Object.entries(data.teeth)) {
     for (const e of record.events) {
-      if (!e.category && !e.title && !e.notes) continue;
       items.push({
         ...base(`${toothId}:${e.id}`, e.date),
         type: "tooth",
@@ -58,38 +52,46 @@ export function buildHistoryItems(data: AppData | null): HistoryItem[] {
   for (const p of data.globalProcedures) {
     items.push({ ...base(`global:${p.id}`, p.date), type: "global", data: p });
   }
-  return items.sort((a, b) => b.time - a.time);
+  // Two undated records give NaN, which must count as equal.
+  return items.sort((a, b) => b.time - a.time || 0);
 }
 
-export function groupByDay(
+/** Years that have records, in the order of the items: newest first. */
+export function getYears(items: HistoryItem[]): string[] {
+  const years = new Set(items.map((i) => i.dayKey.slice(0, 4)));
+  years.delete("");
+  return [...years];
+}
+
+export type HistorySection = {
+  /** "YYYY-MM"; empty for records without a valid date. */
+  key: string;
+  data: HistoryItem[];
+};
+
+/** Items of one year, or all when it is null, by month in the same order. */
+export function groupByMonth(
   items: HistoryItem[],
-): { dayKey: string; data: HistoryItem[] }[] {
-  const map = new Map<string, HistoryItem[]>();
+  year: string | null,
+): HistorySection[] {
+  const sections = new Map<string, HistoryItem[]>();
   for (const item of items) {
-    const list = map.get(item.dayKey);
+    if (year && !item.dayKey.startsWith(year)) continue;
+    const key = item.dayKey.slice(0, 7);
+    const list = sections.get(key);
     if (list) list.push(item);
-    else map.set(item.dayKey, [item]);
+    else sections.set(key, [item]);
   }
-  return Array.from(map, ([dayKey, data]) => ({ dayKey, data }));
-}
-
-/** Weeks start on Monday; always 6 rows so the calendar height is stable. */
-export function getCalendarWeeks(
-  year: number,
-  month: number,
-): (number | null)[][] {
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-  return Array.from({ length: 6 }, (_, row) =>
-    Array.from({ length: 7 }, (_, col) => {
-      const day = row * 7 + col - offset + 1;
-      return day >= 1 && day <= lastDay ? day : null;
-    }),
-  );
+  return Array.from(sections, ([key, data]) => ({ key, data }));
 }
 
 // Latin has no Intl locale data, so its dates are built from translated months.
 const INTL_LOCALES: Record<string, string> = { uk: "uk-UA", en: "en-GB" };
+const DAY_STYLES = {
+  medium: { day: "numeric", month: "short", year: "numeric" },
+  short: { day: "numeric", month: "short" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+type DayStyle = keyof typeof DAY_STYLES;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function getFormatter(
@@ -110,27 +112,16 @@ export function formatDay(
   dayKey: string,
   language: string,
   months: string[],
-  style: "long" | "short" = "long",
+  style: DayStyle,
 ): string {
   const p = parseDayKey(dayKey);
   if (!p) return "—";
   const locale = INTL_LOCALES[language];
   if (!locale) {
     const text = `${p.day} ${months[p.month]}`;
-    return style === "long" ? `${text} ${p.year}` : text;
+    return style === "short" ? text : `${text} ${p.year}`;
   }
-  return getFormatter(
-    locale,
-    style,
-    style === "long"
-      ? { day: "numeric", month: "long", year: "numeric" }
-      : { day: "numeric", month: "short" },
-  ).format(new Date(p.year, p.month, p.day, 12));
-}
-
-/** 24-hour local time, the same in every app language. */
-export function formatTime(time: number): string {
-  if (!time) return "";
-  const d = new Date(time);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return getFormatter(locale, style, DAY_STYLES[style]).format(
+    new Date(p.year, p.month, p.day, 12),
+  );
 }

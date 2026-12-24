@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
 import { useStableHeaderHeight } from "../src/hooks/useStableHeaderHeight";
-import { useAppTheme } from "../src/theme";
+import { cardSurface, useAppTheme } from "../src/theme";
 import {
   addProfile,
   deleteProfile,
@@ -239,13 +239,7 @@ export default function ProfilesScreen() {
 
   const renderProfile = (p: Profile) =>
     editingId === p.id ? (
-      <View
-        key={p.id}
-        style={[
-          styles.editCard,
-          { backgroundColor: colors.card, shadowColor: colors.shadow },
-        ]}
-      >
+      <View key={p.id} style={[styles.editCard, cardSurface(colors)]}>
         <ProfileNameForm
           initialName={p.name}
           placeholder={t("profiles.namePlaceholder")}
@@ -282,7 +276,9 @@ export default function ProfilesScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.isDark ? colors.text : colors.textSecondary}
+              tintColor={colors.textSecondary}
+              colors={[colors.accent]}
+              progressBackgroundColor={colors.card}
               progressViewOffset={Platform.OS === "android" ? headerHeight : 0}
             />
           }
@@ -428,10 +424,6 @@ const styles = StyleSheet.create({
   editCard: {
     borderRadius: 20,
     padding: 14,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   state: { alignItems: "center", paddingTop: 60, gap: 12 },
   bottomBar: {

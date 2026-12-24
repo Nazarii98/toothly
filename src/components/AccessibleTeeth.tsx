@@ -1,10 +1,11 @@
 import React, { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { TOOTH_POSITIONS } from "../../toothPositions";
-import type { ToothId } from "../../types";
+import type { ToothId } from "../types";
+import { CHART_HEIGHT, CHART_WIDTH, TOOTH_SHAPES } from "./chart2d/geometry";
 
-const SIZE_PCT = 9;
+const percent = (value: number, whole: number) =>
+  `${(value / whole) * 100}%` as const;
 
 type Props = {
   /** Spoken description of every tooth. */
@@ -25,7 +26,7 @@ export const AccessibleTeeth = memo(function AccessibleTeeth({
   const { t } = useTranslation();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {TOOTH_POSITIONS.map(({ id, x, y }) => (
+      {TOOTH_SHAPES.map(({ id, box: [left, top, width, height] }) => (
         <View
           key={id}
           accessible
@@ -42,8 +43,10 @@ export const AccessibleTeeth = memo(function AccessibleTeeth({
           style={[
             styles.tooth,
             {
-              left: `${x - SIZE_PCT / 2}%`,
-              top: `${y - SIZE_PCT / 2}%`,
+              left: percent(left, CHART_WIDTH),
+              top: percent(top, CHART_HEIGHT),
+              width: percent(width, CHART_WIDTH),
+              height: percent(height, CHART_HEIGHT),
             },
           ]}
         />
@@ -55,7 +58,5 @@ export const AccessibleTeeth = memo(function AccessibleTeeth({
 const styles = StyleSheet.create({
   tooth: {
     position: "absolute",
-    width: `${SIZE_PCT}%`,
-    height: `${SIZE_PCT}%`,
   },
 });

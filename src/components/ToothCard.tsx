@@ -9,9 +9,11 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../theme";
+import { cardSurface, useAppTheme } from "../theme";
 import type { StatusMaps, ToothId, ToothStatus } from "../types";
+import { describeState } from "../utils/toothState";
 import { useReduceMotion } from "./ChartHistoryMotion";
+import { StatusDot } from "./StatusDot";
 import { ToothStatusChips } from "./ToothStatusChips";
 
 /** The card has a fixed height, so its text grows only so far. */
@@ -83,24 +85,19 @@ export function ToothCard({
   useEffect(focusTitle, [toothId]);
 
   const name = t(`toothNames.${toothId[1]}`);
-  const statusLabel = status
-    ? (statusMaps.labels[status] ?? t("statuses.deletedStatus"))
-    : t("tooth.noStatus");
+  const state = describeState(status, statusMaps, t);
   const editable = canEdit && pastDate === null;
   const caption = pastDate
     ? t("chart.viewingPast", { date: pastDate })
-    : editable && !status
-      ? t("chart.noStatusPick")
-      : t("chart.status");
+    : t("chart.status");
 
   return (
     <Animated.View
       style={[
         styles.card,
+        cardSurface(colors),
         {
           height,
-          backgroundColor: colors.card,
-          shadowColor: colors.shadow,
           opacity: progress,
           transform: [
             {
@@ -119,7 +116,7 @@ export function ToothCard({
           style={styles.title}
           accessible
           accessibilityRole="header"
-          accessibilityLabel={`${t("tooth.title", { id: toothId })}, ${name}, ${statusLabel}`}
+          accessibilityLabel={`${t("tooth.title", { id: toothId })}, ${name}, ${state.label}`}
         >
           <Text
             style={[styles.titleText, { color: colors.text }]}
@@ -175,42 +172,39 @@ export function ToothCard({
         </Pressable>
       </View>
 
-      <Text
-        style={[
-          styles.caption,
-          { color: colors.textSecondary },
-          pastDate !== null && [styles.captionPast, { color: colors.accent }],
-        ]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={MAX_FONT_SCALE}
-      >
-        {caption}
-      </Text>
+      {/* The chips have their own label beside them, as the card is low. */}
+      {!editable && (
+        <Text
+          style={[
+            styles.caption,
+            { color: colors.textSecondary },
+            pastDate !== null && [styles.captionPast, { color: colors.accent }],
+          ]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+        >
+          {caption}
+        </Text>
+      )}
 
       {editable ? (
         <ToothStatusChips
           maps={statusMaps}
           selected={status}
+          label={t("tooth.stateToday")}
           maxFontScale={MAX_FONT_SCALE}
           onSelect={onChangeStatus}
           onManage={onManageStatuses}
         />
       ) : (
         <View style={styles.statusRow}>
-          <View
-            style={[
-              styles.statusDot,
-              status
-                ? { backgroundColor: statusMaps.borderColors[status] ?? "#999" }
-                : [styles.noStatusDot, { borderColor: colors.textTertiary }],
-            ]}
-          />
+          <StatusDot color={state.color} size={14} />
           <Text
             style={[styles.statusText, { color: colors.text }]}
             numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
           >
-            {statusLabel}
+            {state.label}
           </Text>
         </View>
       )}
@@ -218,7 +212,7 @@ export function ToothCard({
       <View style={styles.actions}>
         <Action
           icon="list"
-          label={t("chart.records")}
+          label={t("tooth.history")}
           count={recordCount}
           onPress={onOpenRecords}
         />
@@ -278,13 +272,9 @@ const styles = StyleSheet.create({
   // The same surface as the history panel it covers.
   card: {
     marginHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: 20,
     paddingTop: 9,
     paddingBottom: 9,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
   },
   header: {
     flexDirection: "row",
@@ -326,8 +316,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 14,
   },
-  statusDot: { width: 14, height: 14, borderRadius: 7 },
-  noStatusDot: { borderWidth: 1.5 },
   statusText: { flex: 1, fontSize: 16, fontWeight: "600" },
   actions: { flexDirection: "row", gap: 8, paddingHorizontal: 14 },
   action: {

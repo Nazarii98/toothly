@@ -8,8 +8,14 @@ import {
   SURFACE_VERTEX,
 } from "./shaders";
 
+/** Lets a jaw disappear into the background without sorting its triangles. */
+export interface FadeUniforms {
+  uBackground: { value: THREE.Color };
+  uFade: { value: number };
+}
+
 /** Per-tooth look, changed without recompiling anything. */
-export interface ToothUniforms {
+export interface ToothUniforms extends FadeUniforms {
   uTint: { value: THREE.Color };
   uTintAmount: { value: number };
   uHighlight: { value: THREE.Color };
@@ -52,8 +58,8 @@ export function createToothMaterial(uniforms: ToothUniforms, kind: ToothKind) {
 }
 
 /** Gums: soft, wet tissue. */
-export function createGumMaterial() {
-  return new THREE.ShaderMaterial({
+export function createGumMaterial(uniforms: FadeUniforms) {
+  const material = new THREE.ShaderMaterial({
     vertexShader: SURFACE_VERTEX,
     fragmentShader: SURFACE_FRAGMENT,
     defines: {
@@ -65,6 +71,8 @@ export function createGumMaterial() {
     },
     vertexColors: true,
   });
+  material.uniforms = { ...uniforms };
+  return material;
 }
 
 /**
@@ -73,7 +81,7 @@ export function createGumMaterial() {
  * only reserves its pixels: the crown's own.
  */
 export function createRingMaterial(
-  uniforms: Pick<ToothUniforms, "uChewing" | "uTip"> & {
+  uniforms: Pick<ToothUniforms, "uChewing" | "uTip" | "uFade"> & {
     uPoint: { value: THREE.Vector2 };
     uOpacity: { value: number };
   },

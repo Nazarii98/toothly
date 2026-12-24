@@ -14,6 +14,7 @@ import {
   buildNumber,
   type FlatShape,
 } from "./overlayShapes";
+import { BADGE_HALO_RADIUS, badgeReach, NUMBER_SIZE } from "../../chartNumbers";
 import { pickTooth, type PickTarget } from "./picking";
 import { JAW_OPEN_ANGLE, PRESETS, clampZoom, type Pose } from "./pose";
 
@@ -63,17 +64,20 @@ type Overlay = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 const FIELD_OF_VIEW = 24;
 const JAW_GAP = 3;
 const JAW_AWAY = 60;
+/** Share of the way to the other jaw after which a jaw is gone. */
+const JAW_FADE_END = 0.7;
 const FADE_SPEED = 9;
 /** Distance in mm from the crown surface to its number, past the gum. */
 const NUMBER_GAP = 3.8;
-const NUMBER_SIZE = 10.5;
 /** In mm: more than the distance between a crown and its gum's surface. */
 const OVERLAY_LIFT = 12;
 /** How much numbers move towards the root when the teeth are seen side on. */
 const ROOT_TILT = 0.75;
-/** Points: arrow length, its gap to the badge, and the travel of a nudge. */
-const ARROW_LENGTH = 19;
-const ARROW_GAP = 13;
+/** Points: arrow length, the room kept for it, and the travel of a nudge. */
+const ARROW_LENGTH = 25;
+const ARROW_ROOM = 15;
+/** Points between a badge and the side of the screen. */
+const EDGE_GAP = 4;
 /** How far into the crown an arrow points, as a share of its half-width. */
 const ARROW_DEPTH = 0.45;
 const NUDGE_DISTANCE = 5;
@@ -84,6 +88,8 @@ const RING_INNER = 1.5;
 const RING_OUTER = 4.5;
 /** Height in points of the corner buttons with some space above them. */
 const CORNER_HEIGHT = 102;
+/** NDC by which the model may leave the view before the edges are soft. */
+const SOFT_EDGE_RANGE = 0.12;
 const SIDE = { upper: 1, lower: -1 } as const;
 
 /**
@@ -99,6 +105,11 @@ export class DentalScene {
     upper: new THREE.Group(),
     lower: new THREE.Group(),
   };
+  /** 1 for a jaw that is gone because the other one is in focus. */
+  private readonly fades: Record<Jaw, { value: number }> = {
+    upper: { value: 0 },
+    lower: { value: 0 },
+  };
   private readonly teeth = new Map<string, ToothNode>();
   private readonly targets: PickTarget[] = [];
   private readonly pickMeshes: THREE.Mesh[] = [];
@@ -107,7 +118,7 @@ export class DentalScene {
   private readonly accentColor = { value: new THREE.Color() };
   /** Size of a point in NDC. */
   private readonly point = { value: new THREE.Vector2() };
-  private readonly arrowShape = toGeometry(buildArrow(0.2, 0.1));
+  private readonly arrowShape = toGeometry(buildArrow());
   private marked = new Set<string>();
   /** Seconds since the marks changed. */
   private nudgeTime = NUDGE_SECONDS;
@@ -124,7 +135,7 @@ export class DentalScene {
       stencil: true,
       powerPreference: "high-performance",
     });
-    // Neutral tone mapping keeps status colours equal to those in the legend.
+    // Neutral tone mapping keeps status colours equal to those in the cards.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     // Asking for the compile log of every shader stalls the first frame.
     this.renderer.debug.checkShaderErrors = false;
@@ -138,9 +149,16 @@ export class DentalScene {
 
     this.root.add(this.jaws.upper, this.jaws.lower);
     this.scene.add(this.root);
-    const gum = createGumMaterial();
+    const createGum = (jaw: Jaw) =>
+      createGumMaterial({
+        uBackground: this.haloColor,
+        uFade: this.fades[jaw],
+      });
+    const gums = { upper: createGum("upper"), lower: createGum("lower") };
     const outward = getOutwardDirections(model);
-    for (const part of model) this.addPart(part, gum, outward);
+    for (const part of model) {
+      this.addPart(part, gums[part.jaw], outward);
+    }
     if (this.teeth.size === 0) throw new Error("The model has no teeth");
   }
 
@@ -215,6 +233,19 @@ export class DentalScene {
   isAway(id: string, focus: number) {
     const tooth = this.teeth.get(id);
     return tooth !== undefined && focus * SIDE[tooth.jaw] < 0;
+  }
+
+  /** From 0 to 1: how much the model runs over the top and bottom edge. */
+  getOverflow() {
+    // Until it is gone, the other jaw counts too.
+    const { focus } = this.pose;
+    const { min, max } = this.getExtent(
+      Math.abs(focus) < JAW_FADE_END ? 0 : focus,
+    );
+    const { y } = this.getRoom();
+    const soften = (over: number) =>
+      THREE.MathUtils.smoothstep(over, 0.005, SOFT_EDGE_RANGE);
+    return { top: soften(max.y - y), bottom: soften(-y - min.y) };
   }
 
   setPose(pose: Pose) {
@@ -299,6 +330,9 @@ export class DentalScene {
 
   pick(x: number, y: number): string | null {
     this.scene.updateMatrixWorld();
+    const targets = this.targets.filter(
+      (_, i) => this.pickMeshes[i].parent!.visible,
+    );
     this.targets.forEach((target, i) => {
       target.matrix = new THREE.Matrix4().multiplyMatrices(
         this.camera.matrixWorldInverse,
@@ -306,7 +340,7 @@ export class DentalScene {
       ).elements;
     });
     return pickTooth(
-      this.targets,
+      targets,
       this.camera.projectionMatrix.elements,
       this.width,
       this.height,
@@ -368,8 +402,8 @@ export class DentalScene {
     const reach =
       (Math.abs(outward.x) * size.x + Math.abs(outward.z) * size.z) / 2;
 
-    const shape = toGeometry(buildNumber(id, 0.13, 0.13));
-    const badge = toGeometry(buildBadge(id, 0.17));
+    const shape = toGeometry(buildNumber(id));
+    const badge = toGeometry(buildBadge(id));
 
     const selection = { value: 0 };
     const crown = describeCrown(mesh, id, jaw, outward);
@@ -379,7 +413,12 @@ export class DentalScene {
       color?: { value: THREE.Color },
     ) => {
       const material = createRingMaterial(
-        { ...crown, uPoint: this.point, uOpacity: selection },
+        {
+          ...crown,
+          uFade: this.fades[jaw],
+          uPoint: this.point,
+          uOpacity: selection,
+        },
         width,
         color,
       );
@@ -400,6 +439,8 @@ export class DentalScene {
         uTintAmount: { value: 0 },
         uHighlight: this.highlight,
         uPress: { value: 0 },
+        uBackground: this.haloColor,
+        uFade: this.fades[jaw],
         ...crown,
       },
       materials: {},
@@ -459,8 +500,13 @@ export class DentalScene {
       const side = SIDE[jaw];
       group.rotation.x = -side * angle;
       // Rotation about the hinge line behind the last molars.
-      // With one jaw in focus the other one leaves the picture.
-      const away = Math.max(0, -focus * side) * JAW_AWAY;
+      // With one jaw in focus the other one leaves the picture and fades out:
+      // turning the model would bring it back into view.
+      const distance = Math.max(0, -focus * side);
+      const away = distance * JAW_AWAY;
+      const fade = THREE.MathUtils.smoothstep(distance, 0, JAW_FADE_END);
+      this.fades[jaw].value = fade;
+      group.visible = fade < 1;
       group.position.set(
         0,
         side * (JAW_GAP * open - sin * this.hingeZ + away),
@@ -514,7 +560,7 @@ export class DentalScene {
     const margin = NUMBER_SIZE * 1.4;
     // An arrow at the side pushes its number further out.
     return {
-      x: 1 - (2 * (margin + ARROW_GAP)) / this.width,
+      x: 1 - (2 * (margin + ARROW_ROOM)) / this.width,
       y: 1 - (2 * (margin + 4)) / this.height,
     };
   }
@@ -583,7 +629,8 @@ export class DentalScene {
       const side = 1 - 2 * smoothstep(-cheek, 0.25, 0.6);
       const opacity =
         smoothstep(Math.max(chewing, cheek), 0.25, 0.5) *
-        smoothstep(Math.abs(side), 0.5, 0.95);
+        smoothstep(Math.abs(side), 0.5, 0.95) *
+        (1 - this.fades[tooth.jaw].value);
       const marked = this.marked.has(tooth.id);
       const visible = opacity > 0.01;
       const badge = marked ? 1 : tooth.selection.value;
@@ -610,8 +657,21 @@ export class DentalScene {
         const away = at.clone().sub(tip);
         const distance = away.length();
         away.divideScalar(distance || 1);
-        const needed = arrowLength + ARROW_GAP * enlarge;
+        // The arrow starts right at the edge of the badge, which is wider than
+        // it is tall.
+        const edge =
+          badgeReach(tooth.id) * Math.abs(away.x) + BADGE_HALO_RADIUS;
+        const needed = arrowLength + edge * NUMBER_SIZE * enlarge;
         at.addScaledVector(away, Math.max(0, needed - distance));
+        // At the side of the screen the badge covers the end of its arrow
+        // rather than being cut off.
+        const inside =
+          this.width / 2 -
+          (badgeReach(tooth.id) + BADGE_HALO_RADIUS) * NUMBER_SIZE * enlarge -
+          EDGE_GAP;
+        if (Math.abs(tip.x) < inside) {
+          at.x = THREE.MathUtils.clamp(at.x, -inside, inside);
+        }
         tip.addScaledVector(away, nudge);
         this.placeOverlay(
           tooth.arrow,

@@ -9,24 +9,24 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { ThemeProvider, useAppTheme } from "../src/theme";
+import {
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider as NavigationThemeProvider,
+} from "@react-navigation/native";
+import { ThemeProvider, useAppTheme, type ColorTokens } from "../src/theme";
+import { hexToRgba } from "../src/types";
 import { AuthProvider, useAuth } from "../src/AuthProvider";
 import { DataSyncProvider } from "../src/DataSyncProvider";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import i18n, { initI18n } from "../src/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 // Kept until the first themed screen can be drawn, instead of showing a blank one
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /** After this the spinner is shown instead of the splash screen */
 const MAX_SPLASH_MS = 2000;
-
-function hexToRgb(hex: string): string {
-  const h = hex.replace("#", "");
-  const n = parseInt(h, 16);
-  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-}
 
 function GradientHeader({
   bg,
@@ -35,16 +35,15 @@ function GradientHeader({
   bg: string;
   borderColor: string;
 }) {
-  const base = hexToRgb(bg);
   return (
     <LinearGradient
       colors={[
-        `rgba(${base}, 1)`,
-        `rgba(${base}, 0.92)`,
-        `rgba(${base}, 0.85)`,
-        `rgba(${base}, 0.7)`,
-        `rgba(${base}, 0.45)`,
-        `rgba(${base}, 0)`,
+        bg,
+        hexToRgba(bg, 0.92),
+        hexToRgba(bg, 0.85),
+        hexToRgba(bg, 0.7),
+        hexToRgba(bg, 0.45),
+        hexToRgba(bg, 0),
       ]}
       locations={[0, 0.2, 0.4, 0.6, 0.8, 1]}
       style={[
@@ -58,7 +57,7 @@ function GradientHeader({
   );
 }
 
-const modalScreenOptions = (colors: any) => ({
+const modalScreenOptions = (colors: ColorTokens) => ({
   presentation: "modal" as const,
   headerTransparent: false,
   headerBackground: undefined,
@@ -92,6 +91,22 @@ function RootStack() {
     );
   }, [preference, colors.isDark]);
 
+  // Without it native headers and the space behind screens are always light
+  const navigationTheme = useMemo(() => {
+    const base = colors.isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.bg,
+        card: colors.bg,
+        text: colors.text,
+        border: colors.border,
+      },
+    };
+  }, [colors]);
+
   const headerOptions = {
     headerTransparent: true,
     headerTintColor: colors.text,
@@ -118,7 +133,7 @@ function RootStack() {
   }
 
   return (
-    <>
+    <NavigationThemeProvider value={navigationTheme}>
       <StatusBar style={colors.isDark ? "light" : "dark"} />
       <Stack screenOptions={headerOptions}>
         <Stack.Screen
@@ -145,11 +160,6 @@ function RootStack() {
         <Stack.Screen
           name="global-detail"
           options={{ title: t("nav.globalDetail") }}
-          redirect={!user}
-        />
-        <Stack.Screen
-          name="history-list"
-          options={{ title: t("nav.historyList") }}
           redirect={!user}
         />
         <Stack.Screen
@@ -192,7 +202,7 @@ function RootStack() {
           redirect={!user}
         />
       </Stack>
-    </>
+    </NavigationThemeProvider>
   );
 }
 

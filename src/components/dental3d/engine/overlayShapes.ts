@@ -1,55 +1,31 @@
-type Point = [number, number];
+import {
+  BADGE_HALO_RADIUS,
+  BADGE_RADIUS,
+  BADGE_STROKE,
+  badgeReach,
+  layOut,
+  NUMBER_HALO,
+  NUMBER_STROKE,
+  type Point,
+} from "../../chartNumbers";
 
-const WIDTH = 0.6;
-const GAP = 0.2;
-const DEG = Math.PI / 180;
-
-/** Points on an ellipse arc, angles in degrees, counterclockwise from +X. */
-const arc = (
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  from: number,
-  to: number,
-): Point[] => {
-  const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 18));
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const angle = (from + ((to - from) * i) / steps) * DEG;
-    return [cx + rx * Math.cos(angle), cy + ry * Math.sin(angle)];
-  });
-};
-
-/** Pen strokes of the digits FDI numbers use, one unit tall. */
-const STROKES: Record<string, Point[][]> = {
-  // prettier-ignore
-  "1": [[[0.1, 0.78], [0.36, 1], [0.36, 0]]],
-  "2": [[...arc(0.3, 0.72, 0.27, 0.28, 165, -38), [0.03, 0], [0.6, 0]]],
-  "3": [
-    [
-      ...arc(0.28, 0.75, 0.24, 0.25, 150, -80),
-      ...arc(0.28, 0.27, 0.29, 0.27, 80, -150),
-    ],
-  ],
-  // prettier-ignore
-  "4": [[[0.46, 0], [0.46, 1], [0, 0.3], [0.63, 0.3]]],
-  // prettier-ignore
-  "5": [[[0.53, 1], [0.12, 1], [0.07, 0.54], ...arc(0.28, 0.32, 0.29, 0.32, 125, -145)]],
-  "6": [
-    [[0.46, 1], ...arc(0.42, 0.34, 0.41, 0.55, 130, 180)],
-    arc(0.3, 0.3, 0.29, 0.3, 0, 360),
-  ],
-  // prettier-ignore
-  "7": [[[0.02, 1], [0.58, 1], [0.2, 0]]],
-  "8": [arc(0.3, 0.76, 0.23, 0.24, 0, 360), arc(0.3, 0.26, 0.29, 0.26, 0, 360)],
-};
-
-/** Arrow one unit long with its tip at the origin, pointing up. */
-const ARROW: Point[][] = [
-  // prettier-ignore
-  [[0, -1], [0, -0.08]],
-  // prettier-ignore
-  [[-0.34, -0.42], [0, -0.06], [0.34, -0.42]],
+/**
+ * Arrow one unit long with its tip at the origin, pointing up: a wide head and
+ * a shaft that narrows to the end, like ARROW_PATH of the 2D chart. Rounding
+ * adds ARROW_ROUNDING on every side.
+ */
+const ARROW_ROUNDING = 0.035;
+const ARROW_HALO = 0.075;
+const ARROW_HEAD: Point[] = [
+  [0, -0.045],
+  [0.24, -0.36],
+  [-0.24, -0.36],
+];
+const ARROW_SHAFT: Point[] = [
+  [0.055, -0.36],
+  [0.02, -0.965],
+  [-0.02, -0.965],
+  [-0.055, -0.36],
 ];
 
 /**
@@ -57,50 +33,39 @@ const ARROW: Point[][] = [
  * are drawn as geometry, because text textures need a 2D canvas. The third
  * coordinate marks the halo (0) and the digit itself (1).
  */
-export function buildNumber(
-  text: string,
-  strokeWidth: number,
-  haloWidth: number,
-): FlatShape {
+export function buildNumber(text: string): FlatShape {
   const shape = createShape();
-  addStrokes(shape, layOut(text), strokeWidth / 2 + haloWidth, 0);
-  addStrokes(shape, layOut(text), strokeWidth / 2, 1);
+  addStrokes(shape, layOut(text), NUMBER_STROKE / 2 + NUMBER_HALO, 0);
+  addStrokes(shape, layOut(text), NUMBER_STROKE / 2, 1);
   return shape;
 }
 
 /** A number cut out of a filled pill, in the same units as `buildNumber`. */
-export function buildBadge(text: string, strokeWidth: number): FlatShape {
-  const reach = (textWidth(text) - WIDTH) / 2;
+export function buildBadge(text: string): FlatShape {
+  const reach = badgeReach(text);
   const pill: Point[][] = [
     // prettier-ignore
     [[-reach, 0], [reach, 0]],
   ];
   const shape = createShape();
-  addStrokes(shape, pill, 1.02, 0, 40);
-  addStrokes(shape, pill, 0.88, 1, 40);
-  addStrokes(shape, layOut(text), strokeWidth / 2, 0);
+  addStrokes(shape, pill, BADGE_HALO_RADIUS, 0, 40);
+  addStrokes(shape, pill, BADGE_RADIUS, 1, 40);
+  addStrokes(shape, layOut(text), BADGE_STROKE / 2, 0);
   return shape;
 }
 
-const textWidth = (text: string) =>
-  text.length * WIDTH + (text.length - 1) * GAP;
-
-/** The strokes of all digits, centred on the origin. */
-const layOut = (text: string): Point[][] =>
-  [...text].flatMap((digit, place) =>
-    (STROKES[digit] ?? []).map((stroke) =>
-      stroke.map(([x, y]): Point => [
-        x + place * (WIDTH + GAP) - textWidth(text) / 2,
-        y - 0.5,
-      ]),
-    ),
-  );
-
-/** An arrow in the style of the numbers. */
-export function buildArrow(strokeWidth: number, haloWidth: number): FlatShape {
+export function buildArrow(): FlatShape {
   const shape = createShape();
-  addStrokes(shape, ARROW, strokeWidth / 2 + haloWidth, 0);
-  addStrokes(shape, ARROW, strokeWidth / 2, 1);
+  const outlines = [ARROW_HEAD, ARROW_SHAFT];
+  for (const [radius, layer] of [
+    [ARROW_ROUNDING + ARROW_HALO, 0],
+    [ARROW_ROUNDING, 1],
+  ]) {
+    for (const outline of outlines) {
+      addPolygon(shape, outline, layer);
+      addStrokes(shape, [[...outline, outline[0]]], radius, layer, 20);
+    }
+  }
   return shape;
 }
 
@@ -110,6 +75,19 @@ export interface FlatShape {
 }
 
 const createShape = (): FlatShape => ({ positions: [], indices: [] });
+
+/** Fills a convex outline. */
+function addPolygon(
+  { positions, indices }: FlatShape,
+  outline: Point[],
+  layer: number,
+) {
+  const first = positions.length / 3;
+  outline.forEach(([x, y], i) => {
+    positions.push(x, y, layer);
+    if (i > 1) indices.push(first, first + i - 1, first + i);
+  });
+}
 
 /** Draws round-capped strokes over what the shape already contains. */
 function addStrokes(
