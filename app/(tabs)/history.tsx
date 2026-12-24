@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../../src/theme";
+import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
 import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
 import { RecordRow } from "../../src/components/history/RecordRow";
@@ -24,6 +25,8 @@ import {
 } from "../../src/utils/historyItems";
 
 const PAGE_PADDING = 16;
+/** Keeps the last record clear of the add button. */
+const ADD_BUTTON_SPACE = 72;
 
 const keyOf = (item: HistoryItem) => item.key;
 
@@ -32,6 +35,7 @@ export default function HistoryScreen() {
   const { colors } = useAppTheme();
   const router = useRouter();
   const headerHeight = useTabHeaderHeight();
+  const barClearance = useTabBarClearance();
   const { data, items, describe, openItem, canEdit, error, reload } =
     useHistoryRecords();
   const list = useRef<SectionList<HistoryItem, HistorySection>>(null);
@@ -172,7 +176,10 @@ export default function HistoryScreen() {
         stickySectionHeadersEnabled
         ListHeaderComponent={yearChips || null}
         ListEmptyComponent={empty}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: barClearance + ADD_BUTTON_SPACE },
+        ]}
         showsVerticalScrollIndicator={false}
       />
 
@@ -183,7 +190,11 @@ export default function HistoryScreen() {
         <Pressable
           style={({ pressed }) => [
             styles.fab,
-            { backgroundColor: colors.accent, shadowColor: colors.shadow },
+            {
+              bottom: barClearance,
+              backgroundColor: colors.accent,
+              shadowColor: colors.shadow,
+            },
             pressed && styles.fabPressed,
           ]}
           onPress={openAdd}
@@ -199,8 +210,7 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  // Leaves room for the tab bar and the add button.
-  content: { paddingTop: 6, paddingBottom: 172 },
+  content: { paddingTop: 6 },
   row: { paddingHorizontal: PAGE_PADDING },
   month: {
     paddingHorizontal: PAGE_PADDING,
@@ -231,7 +241,6 @@ const styles = StyleSheet.create({
   fab: {
     position: "absolute",
     right: 20,
-    bottom: 100,
     width: 56,
     height: 56,
     borderRadius: 32,

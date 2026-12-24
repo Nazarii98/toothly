@@ -15,6 +15,7 @@ import { useAuth } from "../../src/AuthProvider";
 import { LANGUAGES, changeLanguage } from "../../src/i18n";
 import { LINKS, openLink } from "../../src/utils/links";
 import { SegmentedSwitch } from "../../src/components/SegmentedSwitch";
+import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
 import {
   SettingsRow,
@@ -89,6 +90,7 @@ export default function SettingsScreen() {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const headerHeight = useTabHeaderHeight();
+  const barClearance = useTabBarClearance();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const closeModal = () => setOpenModal(null);
 
@@ -127,7 +129,7 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: headerHeight + 12 },
+          { paddingTop: headerHeight + 12, paddingBottom: barClearance + 20 },
         ]}
         scrollIndicatorInsets={{ top: headerHeight }}
         showsVerticalScrollIndicator={false}
@@ -245,7 +247,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: PAGE_PADDING, paddingBottom: 120 },
+  content: { paddingHorizontal: PAGE_PADDING },
   options: { padding: 12 },
   themeSwitch: {
     alignItems: "center",
