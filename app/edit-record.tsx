@@ -1,490 +1,218 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  Pressable,
-  Alert,
-  Platform,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppTheme } from "../src/theme";
+import React, { useState } from "react";
+import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { usePreventRemove } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
-import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
-import { StatusPickerModal } from "../src/components/StatusPickerModal";
-import {
-  loadData,
-  getToothRecord,
-  updateToothEvent,
-  deleteToothEvent,
-} from "../src/store/teethStore";
-import { TOOTH_CATEGORY_LABELS, buildToothCategoryMaps } from "../src/types";
-import type { ToothId, StatusMaps } from "../src/types";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../src/AuthProvider";
+import { CategoryField } from "../src/components/CategoryField";
+import {
+  DateCard,
+  DeleteButton,
+  FormCard,
+  FormInput,
+  RecordFormLayout,
+  RecordPlaceholder,
+  TargetCard,
+} from "../src/components/RecordForm";
+import { ToothStatusField } from "../src/components/ToothStatusField";
+import { useProfileData } from "../src/hooks/useProfileData";
+import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
+import { deleteToothEvent, updateToothEvent } from "../src/store/teethStore";
+import type { ToothEvent, ToothId } from "../src/types";
+import {
+  firstParam,
+  isSameDay,
+  parseDate,
+  pickOffered,
+  toPastISO,
+} from "../src/utils/recordForm";
+import { saveInBackground } from "../src/utils/saveInBackground";
 
 export default function EditRecordScreen() {
-  const { t, i18n } = useTranslation();
-  const { colors } = useAppTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ toothId: string; changeId: string }>();
-  const toothId = params.toothId as ToothId;
-  const changeId = params.changeId!;
+  const toothId = firstParam(params.toothId) as ToothId;
+  const changeId = firstParam(params.changeId);
+  const { data, loading, error, reload } = useProfileData();
 
-  const [notes, setNotes] = useState("");
-  const [status, setStatus] = useState<string>("checkup");
-  const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [categoryMaps, setCategoryMaps] = useState<StatusMaps>(
-    buildToothCategoryMaps(),
-  );
-  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const current = data?.teeth[toothId]?.events.find((e) => e.id === changeId);
+  // The form starts from the first version it sees and is not overwritten by
+  // later remote changes while the user is typing.
+  const [initial, setInitial] = useState<ToothEvent | undefined>(current);
+  if (!initial && current) setInitial(current);
 
-  const [initialVals, setInitialVals] = useState({
-    notes: "",
-    status: "checkup",
-    dateDay: "",
-  });
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    const localizedToothCategories = Object.fromEntries(
-      Object.keys(TOOTH_CATEGORY_LABELS).map((k) => [
-        k,
-        t(`categoryLabels.${k}`, { defaultValue: TOOTH_CATEGORY_LABELS[k] }),
-      ]),
+  if (!initial) {
+    return (
+      <>
+        <Stack.Screen options={{ title: t("record.viewTitle") }} />
+        <RecordPlaceholder
+          loading={loading}
+          error={data ? null : error}
+          onRetry={reload}
+        />
+      </>
     );
-    loadData().then((data) => {
-      setCategoryMaps(
-        buildToothCategoryMaps(
-          data.customToothCategories,
-          localizedToothCategories,
-        ),
-      );
-      const record = getToothRecord(data, toothId);
-      const event = record.events.find((e) => e.id === changeId);
-      if (event) {
-        setNotes(event.notes ?? "");
-        setStatus(event.category ?? "checkup");
-        setDate(new Date(event.date));
-        setInitialVals({
-          notes: event.notes ?? "",
-          status: event.category ?? "checkup",
-          dateDay: event.date.slice(0, 10),
-        });
-        setLoaded(true);
-      }
-    });
-  }, [toothId, changeId, i18n.language]);
-
-  const onDateChange = (_e: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === "android") setShowDatePicker(false);
-    if (selected) setDate(selected);
-  };
-
-  const save = (): boolean => {
-    updateToothEvent(toothId, changeId, {
-      notes: notes.trim() || undefined,
-      category: status,
-      date: date.toISOString(),
-    }).catch(() => {});
-    setSaved(true);
-    setTimeout(() => router.back(), 0);
-    return true;
-  };
-
-  const isDirty =
-    !saved &&
-    loaded &&
-    (notes !== initialVals.notes ||
-      status !== initialVals.status ||
-      date.toISOString().slice(0, 10) !== initialVals.dateDay);
-
-  usePreventRemove(isDirty, () => {
-    Alert.alert(t("record.unsavedTitle"), t("record.unsavedMessage"), [
-      {
-        text: t("record.discardChanges"),
-        style: "destructive",
-        onPress: () => {
-          setSaved(true);
-          setTimeout(() => router.back(), 0);
-        },
-      },
-      {
-        text: t("common.save"),
-        onPress: () => save(),
-      },
-    ]);
-  });
-
-  const handleDelete = () => {
-    const label = categoryMaps.labels[status] ?? status;
-    Alert.alert(t("record.deleteTitle"), label, [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("common.delete"),
-        style: "destructive",
-        onPress: () => {
-          deleteToothEvent(toothId, changeId).catch(() => {});
-          router.back();
-        },
-      },
-    ]);
-  };
-
-  const toothLabel = `${toothId} · ${t(`toothNames.${toothId[1]}`, { defaultValue: "" })}`;
-
-  if (!loaded) return null;
-
+  }
   return (
-    <>
-      <Stack.Screen options={{ title: t("record.editTitle") }} />
-      <View style={[styles.root, { backgroundColor: colors.bg }]}>
-        <KeyboardAwareScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          enableOnAndroid
-          extraScrollHeight={160}
-          extraHeight={160}
-          keyboardOpeningTime={0}
-        >
-          {/* ── Tooth info ── */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.card, shadowColor: colors.shadow },
-            ]}
-          >
-            <View style={styles.cardRow}>
-              <View
-                style={[
-                  styles.cardRowIcon,
-                  { backgroundColor: colors.accentBg },
-                ]}
-              >
-                <Ionicons
-                  name="lock-closed"
-                  size={14}
-                  color={colors.textSecondary}
-                />
-              </View>
-              <View style={styles.cardRowBody}>
-                <Text
-                  style={[styles.cardRowLabel, { color: colors.textTertiary }]}
-                >
-                  {t("common.tooth")}
-                </Text>
-                <Text style={[styles.cardRowValue, { color: colors.text }]}>
-                  {toothLabel}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* ── Category ── */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.card, shadowColor: colors.shadow },
-            ]}
-          >
-            <Text style={[styles.cardTitle, { color: colors.textSecondary }]}>
-              {t("record.categoryLabel")}
-            </Text>
-            <Pressable
-              style={[
-                styles.categoryTrigger,
-                { backgroundColor: colors.inputBg },
-              ]}
-              onPress={() => setCategoryPickerVisible(true)}
-            >
-              <View
-                style={[
-                  styles.categoryDot,
-                  {
-                    backgroundColor:
-                      categoryMaps.borderColors[status] ?? "#9E9E9E",
-                  },
-                ]}
-              />
-              <Text
-                style={[styles.categoryTriggerText, { color: colors.text }]}
-              >
-                {categoryMaps.labels[status] ?? status}
-              </Text>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.chevron}
-              />
-            </Pressable>
-          </View>
-
-          {/* ── Details ── */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.card, shadowColor: colors.shadow },
-            ]}
-          >
-            <Text style={[styles.cardTitle, { color: colors.textSecondary }]}>
-              {t("common.details")}
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                styles.textArea,
-                { backgroundColor: colors.inputBg, color: colors.text },
-              ]}
-              placeholder={t("record.notesPlaceholder")}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
-
-          {/* ── Date ── */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.card, shadowColor: colors.shadow },
-            ]}
-          >
-            <View style={styles.cardRow}>
-              <View
-                style={[
-                  styles.cardRowIcon,
-                  { backgroundColor: colors.accentBg },
-                ]}
-              >
-                <Ionicons
-                  name="calendar-outline"
-                  size={18}
-                  color={colors.accent}
-                />
-              </View>
-              <View style={styles.cardRowBody}>
-                <Text
-                  style={[styles.cardRowLabel, { color: colors.textTertiary }]}
-                >
-                  {t("record.dateLabel")}
-                </Text>
-              </View>
-              {Platform.OS === "ios" ? (
-                <DateTimePicker
-                  value={date}
-                  mode="date"
-                  display="compact"
-                  maximumDate={new Date()}
-                  onChange={onDateChange}
-                  locale={i18n.language}
-                  accentColor={colors.accent}
-                  textColor={colors.text}
-                  themeVariant={colors.isDark ? "dark" : "light"}
-                  style={{ alignSelf: "center" }}
-                />
-              ) : (
-                <>
-                  <Pressable
-                    onPress={() => setShowDatePicker(true)}
-                    style={{ alignSelf: "center" }}
-                  >
-                    <Text style={[styles.cardRowValue, { color: colors.text }]}>
-                      {date.toLocaleDateString("uk-UA", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </Text>
-                  </Pressable>
-                  {showDatePicker && (
-                    <DateTimePicker
-                      value={date}
-                      mode="date"
-                      display="default"
-                      maximumDate={new Date()}
-                      onChange={onDateChange}
-                    />
-                  )}
-                </>
-              )}
-            </View>
-          </View>
-
-          {/* ── Delete ── */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              pressed && { opacity: 0.7 },
-            ]}
-            onPress={handleDelete}
-          >
-            <Ionicons
-              name="trash-outline"
-              size={18}
-              color={colors.destructive}
-            />
-            <Text style={[styles.deleteBtnText, { color: colors.destructive }]}>
-              {t("record.deleteRecord")}
-            </Text>
-          </Pressable>
-        </KeyboardAwareScrollView>
-        <View
-          style={[
-            styles.bottomBar,
-            { borderTopColor: colors.border, paddingBottom: insets.bottom + 8 },
-          ]}
-        >
-          <Pressable
-            style={({ pressed }) => [
-              styles.saveBtn,
-              { backgroundColor: colors.accent, shadowColor: colors.accent },
-              pressed && styles.saveBtnPressed,
-            ]}
-            onPress={save}
-          >
-            <Text style={[styles.saveBtnText, { color: colors.white }]}>
-              {t("common.save")}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-      <StatusPickerModal
-        visible={categoryPickerVisible}
-        onClose={() => setCategoryPickerVisible(false)}
-        title={t("record.categoryLabel")}
-        selected={status}
-        maps={categoryMaps}
-        onSelect={(v) => {
-          setStatus(v);
-          setCategoryPickerVisible(false);
-        }}
-        onManage={() => {
-          router.push("/statuses");
-          setCategoryPickerVisible(false);
-        }}
-        manageLabel={t("common.manageCategories")}
-        showEmpty={false}
-      />
-    </>
+    <EditRecordForm
+      toothId={toothId}
+      initial={initial}
+      deleted={!!data && !current}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: { flex: 1 },
-  content: { padding: 16, paddingBottom: 24 },
+function EditRecordForm({
+  toothId,
+  initial,
+  deleted,
+}: {
+  toothId: ToothId;
+  initial: ToothEvent;
+  deleted: boolean;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { user } = useAuth();
+  const { data, role, canEdit, statusMaps, toothCategoryMaps } =
+    useProfileData();
 
-  bottomBar: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  const initialNotes = initial.notes ?? "";
+  const initialCategory = initial.category ?? "checkup";
+  const [initialDate] = useState(() => parseDate(initial.date));
+  const [notes, setNotes] = useState(initialNotes);
+  const [chosenCategory, setCategory] = useState(initialCategory);
+  const [chosenStatus, setStatusAfter] = useState(initial.statusAfter);
+  const [date, setDate] = useState(initialDate);
 
-  card: {
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 12,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginBottom: 12,
-  },
-  cardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  cardRowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  cardRowBody: { flex: 1, paddingTop: 2 },
-  cardRowLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 3,
-  },
-  cardRowValue: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
+  // The record's own values stay valid even when archived and no longer offered.
+  const category = pickOffered(
+    toothCategoryMaps,
+    chosenCategory,
+    initialCategory,
+  );
+  const statusAfter =
+    chosenStatus && pickOffered(statusMaps, chosenStatus, initial.statusAfter);
 
-  categoryTrigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    gap: 12,
-  },
-  categoryDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  categoryTriggerText: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "600",
-  },
+  const canSave = canEdit && !deleted;
+  // Same rule as the tooth screen, plus records saved before authors were stored.
+  const canDelete =
+    canSave &&
+    (role === "owner" || !initial.changedBy || initial.changedBy === user?.uid);
 
-  input: {
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    marginBottom: 8,
-  },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
+  const notesChanged = notes.trim() !== initialNotes.trim();
+  const categoryChanged = category !== initialCategory;
+  const statusChanged = statusAfter !== initial.statusAfter;
+  const dateChanged = !isSameDay(date, initialDate);
+  const hasChanges =
+    notesChanged || categoryChanged || statusChanged || dateChanged;
 
-  saveBtn: {
-    paddingVertical: 16,
-    borderRadius: 18,
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  saveBtnPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  saveBtnText: {
-    fontSize: 17,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-  },
+  const save = () => {
+    if (!canSave) return;
+    leave(() => {
+      if (!hasChanges) return;
+      // Only what changed, so a concurrent edit of other fields survives.
+      saveInBackground(
+        updateToothEvent(toothId, initial.id, {
+          ...(notesChanged ? { notes: notes.trim() || undefined } : null),
+          ...(categoryChanged ? { category } : null),
+          ...(statusChanged ? { statusAfter } : null),
+          ...(dateChanged ? { date: toPastISO(date) } : null),
+        }),
+      );
+    });
+  };
 
-  deleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 16,
-    paddingVertical: 12,
-  },
-  deleteBtnText: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-});
+  const { leave, leaving } = useUnsavedChangesGuard(
+    canSave && hasChanges,
+    save,
+  );
+
+  const handleDelete = () => {
+    Alert.alert(
+      t("record.deleteTitle"),
+      toothCategoryMaps.labels[category] ?? t("statuses.deletedCategory"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("common.delete"),
+          style: "destructive",
+          onPress: () =>
+            leave(() =>
+              saveInBackground(deleteToothEvent(toothId, initial.id)),
+            ),
+        },
+      ],
+    );
+  };
+
+  const openManage = () => router.push("/statuses");
+  const readOnly = !!data && !canEdit;
+  const notice = leaving
+    ? undefined
+    : deleted
+      ? t("record.deletedWhileEditing")
+      : readOnly
+        ? t("record.readOnly")
+        : undefined;
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: readOnly ? t("record.viewTitle") : t("record.editTitle"),
+        }}
+      />
+      <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
+        <TargetCard
+          label={t("common.tooth")}
+          value={`${toothId} · ${t(`toothNames.${toothId[1]}`, { defaultValue: "" })}`}
+        />
+
+        <CategoryField
+          label={t("record.categoryLabel")}
+          value={category}
+          onChange={setCategory}
+          maps={toothCategoryMaps}
+          disabled={!canSave}
+          onManage={openManage}
+        />
+
+        <FormCard title={t("common.details")}>
+          <FormInput
+            placeholder={t("record.notesPlaceholder")}
+            value={notes}
+            onChangeText={setNotes}
+            editable={!readOnly}
+            multiline
+          />
+        </FormCard>
+
+        <DateCard
+          label={t("record.dateLabel")}
+          date={date}
+          onChange={setDate}
+          disabled={!canSave}
+        />
+
+        <ToothStatusField
+          value={statusAfter}
+          onChange={setStatusAfter}
+          maps={statusMaps}
+          otherEvents={(data?.teeth[toothId]?.events ?? []).filter(
+            (e) => e.id !== initial.id,
+          )}
+          date={date}
+          disabled={!canSave}
+          onManage={openManage}
+        />
+
+        {canDelete && (
+          <DeleteButton
+            label={t("record.deleteRecord")}
+            onPress={handleDelete}
+          />
+        )}
+      </RecordFormLayout>
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import React from "react";
 import {
   Modal,
   Pressable,
+  View,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -9,6 +10,8 @@ import {
   type StyleProp,
 } from "react-native";
 import { BlurView } from "expo-blur";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../theme";
 
 type Props = {
@@ -29,6 +32,8 @@ export function GlassModal({
   children,
 }: Props) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const isBottom = position === "bottom";
 
   return (
@@ -42,14 +47,24 @@ export function GlassModal({
         style={styles.kbAvoid}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <Pressable
+        <View
           style={[
             styles.backdrop,
-            { backgroundColor: colors.overlay },
+            {
+              backgroundColor: colors.overlay,
+              paddingVertical: Math.max(24, insets.top + 8),
+            },
             isBottom && styles.backdropBottom,
           ]}
-          onPress={onClose}
         >
+          {/* A sibling of the card: wrapping it would hide the card's content
+              from screen readers. */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.close")}
+          />
           <BlurView
             intensity={80}
             tint={colors.isDark ? "dark" : "light"}
@@ -63,10 +78,11 @@ export function GlassModal({
               cardStyle,
             ]}
             onStartShouldSetResponder={() => true}
+            accessibilityViewIsModal
           >
             {children}
           </BlurView>
-        </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -85,8 +101,10 @@ const styles = StyleSheet.create({
   backdropBottom: {
     justifyContent: "flex-end",
     padding: 0,
+    paddingVertical: 0,
   },
   card: {
+    maxHeight: "100%",
     overflow: "hidden",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.15,

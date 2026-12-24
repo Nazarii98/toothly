@@ -17,10 +17,21 @@ import {
   deleteAccount as authDeleteAccount,
   onAuthChange,
 } from "./store/authStore";
-import { createUserDoc, deleteAllUserData } from "./store/firestoreService";
-import { invalidateProfileCache } from "./store/profileStore";
-import { clearDataCache } from "./store/teethStore";
-import { migrateLocalDataToFirestore } from "./store/migrateLocal";
+import { prepareAccount, resetAccountSetup } from "./store/accountSetup";
+import { deleteAllUserData } from "./store/firestoreService";
+import {
+  invalidateProfileCache,
+  resetProfileStore,
+  setClosingAccount,
+} from "./store/profileStore";
+import { resetDataStore, syncCurrentProfile } from "./store/teethStore";
+
+/** Nothing of one account may be visible to, or saved into, another */
+function resetAccountState(): void {
+  resetDataStore();
+  resetProfileStore();
+  resetAccountSetup();
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -29,7 +40,10 @@ interface AuthContextValue {
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
 }
 
@@ -49,14 +63,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthChange(async (u) => {
-      if (u) {
-        await createUserDoc(u.uid, u.email ?? "");
-        await migrateLocalDataToFirestore(u.uid);
-      } else {
-        invalidateProfileCache();
-        clearDataCache();
-      }
+    const unsubscribe = onAuthChange((u) => {
+      resetAccountState();
+      // In the background: the app must open offline too
+      if (u) prepareAccount(u.uid, u.email ?? "");
       setUser(u);
       setLoading(false);
     });
@@ -68,13 +78,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleSignUp = useCallback(async (email: string, password: string) => {
-    const u = await authSignUp(email, password);
-    await createUserDoc(u.uid, u.email ?? email);
+    await authSignUp(email, password);
   }, []);
 
   const handleSignOut = useCallback(async () => {
-    invalidateProfileCache();
-    clearDataCache();
     await signOutUser();
   }, []);
 
@@ -89,15 +96,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const handleDeleteAccount = useCallback(async (password: string) => {
-    const u = user;
-    if (!u) throw new Error("Not authenticated");
-    await reauthenticate(password);
-    await deleteAllUserData(u.uid);
-    invalidateProfileCache();
-    clearDataCache();
-    await authDeleteAccount();
-  }, [user]);
+  const handleDeleteAccount = useCallback(
+    async (password: string) => {
+      const u = user;
+      if (!u) throw new Error("Not authenticated");
+      await reauthenticate(password);
+      setClosingAccount(true);
+      resetDataStore();
+      try {
+        await deleteAllUserData(u.uid);
+        await authDeleteAccount();
+      } catch (e) {
+        // Still signed in: go on with whatever is left
+        setClosingAccount(false);
+        invalidateProfileCache();
+        prepareAccount(u.uid, u.email ?? "");
+        void syncCurrentProfile();
+        throw e;
+      }
+    },
+    [user],
+  );
 
   const value = useMemo(
     () => ({
@@ -110,7 +129,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       changePassword: handleChangePassword,
       deleteAccount: handleDeleteAccount,
     }),
-    [user, loading, handleSignIn, handleSignUp, handleSignOut, handleResetPassword, handleChangePassword, handleDeleteAccount],
+    [
+      user,
+      loading,
+      handleSignIn,
+      handleSignUp,
+      handleSignOut,
+      handleResetPassword,
+      handleChangePassword,
+      handleDeleteAccount,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

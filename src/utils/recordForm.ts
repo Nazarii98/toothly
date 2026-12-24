@@ -1,0 +1,70 @@
+import type { TFunction } from "i18next";
+import type { StatusMaps } from "../types";
+
+/** Route params may arrive repeated (`?id=1&id=2`) or be missing entirely. */
+export function firstParam(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+/** Stored dates can be malformed (old imports); never let them crash a form. */
+export function parseDate(iso: string): Date {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? new Date() : d;
+}
+
+export function isSameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/** The picker keeps the original time of day, which may still be ahead today. */
+export function toPastISO(d: Date): string {
+  return new Date(Math.min(d.getTime(), Date.now())).toISOString();
+}
+
+// Intl has no reliable Latin locale, so Latin month names come from our own strings.
+export function formatLongDate(
+  d: Date,
+  language: string,
+  t: TFunction,
+): string {
+  if (language === "la") {
+    const months = t("history.months", { returnObjects: true }) as string[];
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  return d.toLocaleDateString(language, {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function formatShortDateTime(iso: string, language: string): string {
+  return parseDate(iso).toLocaleDateString(
+    language === "en" || language === "la" ? "en-GB" : language,
+    {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  );
+}
+
+/**
+ * A custom item picked in an open form can be deleted before saving (on the
+ * manage screen or another device); saving it would leave a dangling id.
+ */
+export function pickOffered<T extends string | undefined>(
+  maps: StatusMaps,
+  chosen: string | undefined,
+  fallback: T,
+): string | T {
+  return chosen !== undefined && maps.options.some(([id]) => id === chosen)
+    ? chosen
+    : fallback;
+}

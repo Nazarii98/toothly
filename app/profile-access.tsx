@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   Alert,
-  ScrollView,
   ActivityIndicator,
 } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -25,20 +24,38 @@ import {
   type AccessRole,
   type ProfileAccessEntry,
 } from "../src/store/firestoreService";
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { useTranslation } from "react-i18next";
+import { useBusy } from "../src/hooks/useBusy";
+import { authErrorMessage } from "../src/utils/authErrors";
+import { settleOrDefer } from "../src/utils/settleOrDefer";
 
 const ASSIGNABLE_ROLES: AccessRole[] = ["editor", "viewer"];
+const ROLE_ORDER: Record<string, number> = { owner: 0, editor: 1, viewer: 2 };
+
+type Member = ProfileAccessEntry & { email?: string };
+
+// Emails do not change, so each user is looked up once per app session.
+const emailCache = new Map<string, string>();
+
+async function getEmail(uid: string): Promise<string | undefined> {
+  const cached = emailCache.get(uid);
+  if (cached) return cached;
+  try {
+    const email = (await getUserDoc(uid))?.email;
+    if (typeof email !== "string" || !email) return undefined;
+    emailCache.set(uid, email);
+    return email;
+  } catch {
+    // One unreadable user must not hide the whole list.
+    return undefined;
+  }
+}
 
 export default function ProfileAccessScreen() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const { user } = useAuth();
-
-  const ROLE_LABELS: Record<AccessRole, string> = {
-    owner: t("profiles.owner"),
-    editor: t("profiles.editorBadge"),
-    viewer: t("profiles.viewerBadge"),
-  };
   const insets = useSafeAreaInsets();
   const headerHeight = useStableHeaderHeight();
   const { profileId, profileName } = useLocalSearchParams<{
@@ -46,42 +63,39 @@ export default function ProfileAccessScreen() {
     profileName: string;
   }>();
 
-  const [members, setMembers] = useState<
-    (ProfileAccessEntry & { email?: string; displayName?: string })[]
-  >([]);
-  const [loading, setLoading] = useState(true);
+  const roleLabels: Record<AccessRole, string> = {
+    owner: t("profiles.owner"),
+    editor: t("profiles.editorBadge"),
+    viewer: t("profiles.viewerBadge"),
+  };
+
+  /** null until loaded */
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [email, setEmail] = useState("");
   const [selectedRole, setSelectedRole] = useState<AccessRole>("viewer");
-  const [adding, setAdding] = useState(false);
+  const [adding, runAdd] = useBusy();
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+
+  const uid = user?.uid;
+  const isOwner = members?.some((m) => m.uid === uid && m.role === "owner");
 
   const refresh = useCallback(async () => {
     if (!profileId) return;
-    setLoading(true);
     try {
       const entries = await getProfileMembers(profileId);
-      const enriched = await Promise.all(
-        entries.map(async (e) => {
-          const userDoc = await getUserDoc(e.uid);
-          return {
-            ...e,
-            email: userDoc?.email ?? "—",
-            displayName: userDoc?.display_name ?? "",
-          };
-        }),
+      const loaded = await Promise.all(
+        entries.map(async (e) => ({ ...e, email: await getEmail(e.uid) })),
       );
-      enriched.sort((a, b) => {
-        const order: Record<string, number> = {
-          owner: 0,
-          editor: 1,
-          viewer: 2,
-        };
-        return (order[a.role] ?? 3) - (order[b.role] ?? 3);
-      });
-      setMembers(enriched);
+      loaded.sort(
+        (a, b) =>
+          (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) ||
+          (a.email ?? "").localeCompare(b.email ?? ""),
+      );
+      setMembers(loaded);
+      setLoadFailed(false);
     } catch {
-      Alert.alert(t("common.error"), t("profileAccess.loadError"));
-    } finally {
-      setLoading(false);
+      setLoadFailed(true);
     }
   }, [profileId]);
 
@@ -91,70 +105,95 @@ export default function ProfileAccessScreen() {
     }, [refresh]),
   );
 
-  const handleAdd = async () => {
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed) {
-      Alert.alert(t("common.error"), t("profileAccess.enterEmail"));
-      return;
-    }
-    if (trimmed === user?.email?.toLowerCase()) {
-      Alert.alert(t("common.error"), t("profileAccess.cannotAddSelf"));
-      return;
-    }
-    if (members.some((m) => m.email?.toLowerCase() === trimmed)) {
-      Alert.alert(t("common.error"), t("profileAccess.alreadyHasAccess"));
-      return;
-    }
-    setAdding(true);
-    try {
-      const found = await findUserByEmail(trimmed);
-      if (!found) {
-        Alert.alert(
-          t("profileAccess.userNotFoundTitle"),
-          t("profileAccess.userNotFound"),
-        );
-        return;
+  const showError = (key: string, e?: unknown) =>
+    Alert.alert(t("common.error"), authErrorMessage(e, t, key));
+  const nameOf = (m: Member) => m.email ?? t("profileAccess.unknownUser");
+
+  const handleAdd = () =>
+    runAdd(async () => {
+      if (!profileId || !uid || !members) return;
+      const trimmed = email.trim().toLowerCase();
+      if (!trimmed) return showError("profileAccess.enterEmail");
+      if (!/^\S+@\S+\.\S+$/.test(trimmed)) {
+        return showError("errors.invalidEmail");
       }
-      await grantAccess(profileId!, found.uid, selectedRole, user!.uid);
-      setEmail("");
-      await refresh();
-    } catch {
-      Alert.alert(t("common.error"), t("profileAccess.addError"));
+      if (trimmed === user?.email?.toLowerCase()) {
+        return showError("profileAccess.cannotAddSelf");
+      }
+      try {
+        const found = await findUserByEmail(trimmed);
+        if (!found) {
+          Alert.alert(
+            t("profileAccess.userNotFoundTitle"),
+            t("profileAccess.userNotFound"),
+          );
+          return;
+        }
+        // Compared by id: granting again would overwrite the existing role,
+        // the owner's included.
+        if (found.uid === uid) return showError("profileAccess.cannotAddSelf");
+        if (members.some((m) => m.uid === found.uid)) {
+          return showError("profileAccess.alreadyHasAccess");
+        }
+        const { done } = await settleOrDefer(
+          grantAccess(profileId, found.uid, selectedRole, uid),
+        );
+        setEmail("");
+        if (done) await refresh();
+      } catch (e) {
+        showError("profileAccess.addError", e);
+      }
+    });
+
+  const updateMember = async (
+    m: Member,
+    errorKey: string,
+    operation: () => Promise<void>,
+  ) => {
+    setBusyUid(m.uid);
+    try {
+      const { done } = await settleOrDefer(operation());
+      if (done) await refresh();
+    } catch (e) {
+      showError(errorKey, e);
     } finally {
-      setAdding(false);
+      setBusyUid(null);
     }
   };
 
-  const handleChangeRole = (entry: ProfileAccessEntry, newRole: AccessRole) => {
+  const handleChangeRole = (m: Member) => {
+    if (!profileId || !uid) return;
+    const newRole: AccessRole = m.role === "editor" ? "viewer" : "editor";
     Alert.alert(
       t("profileAccess.changeRoleTitle"),
-      t("profileAccess.changeRoleMessage", { role: ROLE_LABELS[newRole] }),
+      t("profileAccess.changeRoleMessage", { role: roleLabels[newRole] }),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
           text: t("profileAccess.changeButton"),
-          onPress: async () => {
-            await grantAccess(profileId!, entry.uid, newRole, user!.uid);
-            refresh();
-          },
+          onPress: () =>
+            updateMember(m, "profileAccess.changeRoleError", () =>
+              grantAccess(profileId, m.uid, newRole, uid),
+            ),
         },
       ],
     );
   };
 
-  const handleRemove = (entry: ProfileAccessEntry & { email?: string }) => {
+  const handleRemove = (m: Member) => {
+    if (!profileId) return;
     Alert.alert(
       t("profileAccess.removeAccessTitle"),
-      t("profileAccess.removeAccessMessage", { email: entry.email }),
+      t("profileAccess.removeAccessMessage", { email: nameOf(m) }),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
           text: t("common.delete"),
           style: "destructive",
-          onPress: async () => {
-            await revokeAccess(profileId!, entry.uid);
-            refresh();
-          },
+          onPress: () =>
+            updateMember(m, "profileAccess.removeError", () =>
+              revokeAccess(profileId, m.uid),
+            ),
         },
       ],
     );
@@ -164,23 +203,42 @@ export default function ProfileAccessScreen() {
     <>
       <Stack.Screen
         options={{
-          title: profileName
-            ? decodeURIComponent(profileName)
-            : t("profileAccess.defaultTitle"),
+          title: profileName || t("profileAccess.defaultTitle"),
         }}
       />
-      <ScrollView
+      <KeyboardAwareScrollView
         style={[styles.container, { backgroundColor: colors.bg }]}
+        keyboardShouldPersistTaps="handled"
+        enableOnAndroid
+        extraScrollHeight={80}
         contentContainerStyle={[
           styles.content,
           { paddingTop: headerHeight + 12, paddingBottom: insets.bottom + 40 },
         ]}
       >
-        <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>
+        <Text
+          style={[styles.sectionLabel, { color: colors.textTertiary }]}
+          accessibilityRole="header"
+        >
           {t("profileAccess.membersSection")}
         </Text>
 
-        {loading ? (
+        {!members && loadFailed ? (
+          <View style={styles.failed}>
+            <Text style={[styles.emptyText, { color: colors.textTertiary }]}>
+              {t("profileAccess.loadError")}
+            </Text>
+            <Pressable
+              onPress={refresh}
+              hitSlop={12}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.retry, { color: colors.accent }]}>
+                {t("history.retry")}
+              </Text>
+            </Pressable>
+          </View>
+        ) : !members ? (
           <ActivityIndicator
             size="large"
             color={colors.accent}
@@ -194,9 +252,9 @@ export default function ProfileAccessScreen() {
             ]}
           >
             {members.map((m, idx) => {
-              const isOwner = m.role === "owner";
+              const isOwnerRow = m.role === "owner";
               const initial = (m.email?.[0] ?? "?").toUpperCase();
-              const roleColor = isOwner
+              const roleColor = isOwnerRow
                 ? colors.accent
                 : m.role === "editor"
                   ? "#FF9800"
@@ -217,7 +275,7 @@ export default function ProfileAccessScreen() {
                       style={[
                         styles.avatar,
                         {
-                          backgroundColor: isOwner
+                          backgroundColor: isOwnerRow
                             ? colors.accent
                             : colors.accentBg,
                         },
@@ -226,7 +284,9 @@ export default function ProfileAccessScreen() {
                       <Text
                         style={[
                           styles.avatarText,
-                          { color: isOwner ? colors.white : colors.accent },
+                          {
+                            color: isOwnerRow ? colors.onAccent : colors.accent,
+                          },
                         ]}
                       >
                         {initial}
@@ -237,7 +297,9 @@ export default function ProfileAccessScreen() {
                         style={[styles.memberEmail, { color: colors.text }]}
                         numberOfLines={1}
                       >
-                        {m.email}
+                        {m.uid === uid
+                          ? `${nameOf(m)} (${t("profileAccess.you")})`
+                          : nameOf(m)}
                       </Text>
                       <View
                         style={[
@@ -246,21 +308,21 @@ export default function ProfileAccessScreen() {
                         ]}
                       >
                         <Text style={[styles.roleText, { color: roleColor }]}>
-                          {ROLE_LABELS[m.role]}
+                          {roleLabels[m.role] ?? m.role}
                         </Text>
                       </View>
                     </View>
-                    {!isOwner && (
+                    {busyUid === m.uid && (
+                      <ActivityIndicator color={colors.accent} />
+                    )}
+                    {isOwner && !isOwnerRow && busyUid !== m.uid && (
                       <View style={styles.memberActions}>
                         <Pressable
-                          onPress={() =>
-                            handleChangeRole(
-                              m,
-                              m.role === "editor" ? "viewer" : "editor",
-                            )
-                          }
-                          hitSlop={8}
+                          onPress={() => handleChangeRole(m)}
+                          disabled={!!busyUid}
                           style={styles.actionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t("profileAccess.changeRoleTitle")}: ${nameOf(m)}`}
                         >
                           <Ionicons
                             name="swap-horizontal"
@@ -270,8 +332,10 @@ export default function ProfileAccessScreen() {
                         </Pressable>
                         <Pressable
                           onPress={() => handleRemove(m)}
-                          hitSlop={8}
+                          disabled={!!busyUid}
                           style={styles.actionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t("profileAccess.removeAccessTitle")}: ${nameOf(m)}`}
                         >
                           <Ionicons
                             name="close-circle-outline"
@@ -285,7 +349,7 @@ export default function ProfileAccessScreen() {
                 </View>
               );
             })}
-            {members.length === 0 && !loading && (
+            {members.length === 0 && (
               <Text style={[styles.emptyText, { color: colors.textTertiary }]}>
                 {t("profileAccess.noMembers")}
               </Text>
@@ -293,105 +357,136 @@ export default function ProfileAccessScreen() {
           </View>
         )}
 
-        <Text
-          style={[
-            styles.sectionLabel,
-            { color: colors.textTertiary, marginTop: 28 },
-          ]}
-        >
-          {t("profileAccess.addMember")}
-        </Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
-          ]}
-        >
-          <View style={styles.addSection}>
+        {isOwner && (
+          <>
+            <Text
+              style={[
+                styles.sectionLabel,
+                { color: colors.textTertiary, marginTop: 28 },
+              ]}
+            >
+              {t("profileAccess.addMember")}
+            </Text>
             <View
               style={[
-                styles.inputWrap,
-                { backgroundColor: colors.inputBg, borderColor: colors.border },
+                styles.card,
+                { backgroundColor: colors.card, shadowColor: colors.shadow },
               ]}
             >
-              <Ionicons
-                name="mail-outline"
-                size={18}
-                color={colors.textTertiary}
-                style={{ marginRight: 8 }}
-              />
-              <TextInput
-                style={[styles.input, { color: colors.text }]}
-                placeholder={t("profileAccess.emailPlaceholder")}
-                placeholderTextColor={colors.textTertiary}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
+              <View style={styles.addSection}>
+                <View
+                  style={[
+                    styles.inputWrap,
+                    {
+                      backgroundColor: colors.inputBg,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="mail-outline"
+                    size={18}
+                    color={colors.textTertiary}
+                    style={{ marginRight: 8 }}
+                  />
+                  <TextInput
+                    style={[styles.input, { color: colors.text }]}
+                    placeholder={t("profileAccess.emailPlaceholder")}
+                    placeholderTextColor={colors.textTertiary}
+                    value={email}
+                    onChangeText={setEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="off"
+                    accessibilityLabel={t("profileAccess.emailPlaceholder")}
+                  />
+                </View>
 
-            <View style={styles.roleRow}>
-              <Text
-                style={[
-                  styles.rolePickerLabel,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {t("profileAccess.roleLabel")}
-              </Text>
-              {ASSIGNABLE_ROLES.map((r) => {
-                const active = selectedRole === r;
-                return (
-                  <Pressable
-                    key={r}
-                    onPress={() => setSelectedRole(r)}
+                <View style={styles.roleRow}>
+                  <Text
                     style={[
-                      styles.roleChip,
-                      {
-                        backgroundColor: active
-                          ? colors.accent
-                          : colors.accentBg,
-                        borderColor: active ? colors.accent : "transparent",
-                      },
+                      styles.rolePickerLabel,
+                      { color: colors.textSecondary },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.roleChipText,
-                        { color: active ? colors.white : colors.text },
-                      ]}
-                    >
-                      {ROLE_LABELS[r]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Pressable
-              style={[
-                styles.addBtn,
-                { backgroundColor: colors.accent, opacity: adding ? 0.7 : 1 },
-              ]}
-              onPress={handleAdd}
-              disabled={adding}
-            >
-              {adding ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <>
-                  <Ionicons name="person-add" size={18} color={colors.white} />
-                  <Text style={styles.addBtnText}>
-                    {t("profileAccess.addButton")}
+                    {t("profileAccess.roleLabel")}
                   </Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </ScrollView>
+                  {ASSIGNABLE_ROLES.map((r) => {
+                    const active = selectedRole === r;
+                    return (
+                      <Pressable
+                        key={r}
+                        onPress={() => setSelectedRole(r)}
+                        hitSlop={{ top: 8, bottom: 8 }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: active }}
+                        style={[
+                          styles.roleChip,
+                          {
+                            backgroundColor: active
+                              ? colors.accent
+                              : colors.accentBg,
+                            borderColor: active ? colors.accent : "transparent",
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.roleChipText,
+                            { color: active ? colors.onAccent : colors.text },
+                          ]}
+                        >
+                          {roleLabels[r]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.roleHint, { color: colors.textTertiary }]}>
+                  {t(
+                    selectedRole === "editor"
+                      ? "profileAccess.roleHintEditor"
+                      : "profileAccess.roleHintViewer",
+                  )}
+                </Text>
+
+                <Pressable
+                  style={[
+                    styles.addBtn,
+                    {
+                      backgroundColor: colors.accent,
+                      opacity: adding ? 0.7 : 1,
+                    },
+                  ]}
+                  onPress={handleAdd}
+                  disabled={adding}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: adding, busy: adding }}
+                >
+                  {adding ? (
+                    <ActivityIndicator size="small" color={colors.onAccent} />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="person-add"
+                        size={18}
+                        color={colors.onAccent}
+                      />
+                      <Text
+                        style={[styles.addBtnText, { color: colors.onAccent }]}
+                      >
+                        {t("profileAccess.addButton")}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+            </View>
+          </>
+        )}
+      </KeyboardAwareScrollView>
     </>
   );
 }
@@ -439,9 +534,17 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   roleText: { fontSize: 12, fontWeight: "600" },
-  memberActions: { flexDirection: "row", gap: 8 },
-  actionBtn: { padding: 6 },
+  memberActions: { flexDirection: "row" },
+  actionBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyText: { padding: 20, textAlign: "center", fontSize: 15 },
+  failed: { alignItems: "center" },
+  retry: { fontSize: 15, fontWeight: "600" },
+  roleHint: { fontSize: 13 },
   addSection: { padding: 16, gap: 12 },
   inputWrap: {
     flexDirection: "row",
@@ -469,5 +572,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 8,
   },
-  addBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  addBtnText: { fontSize: 16, fontWeight: "700" },
 });

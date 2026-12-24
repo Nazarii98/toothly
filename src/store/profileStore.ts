@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "../firebase";
+import i18n from "../i18n";
+import { whenMigrated } from "./accountSetup";
 import {
   createProfile as fsCreateProfile,
   getUserProfiles,
   updateProfileName,
   deleteProfile as fsDeleteProfile,
-  type ProfileWithRole,
 } from "./firestoreService";
 
 export interface Profile {
@@ -14,10 +15,45 @@ export interface Profile {
   role?: string;
 }
 
-const CURRENT_PROFILE_KEY = "@toothly_current_profile";
+/** Profiles without a role predate sharing and belong to the user */
+export const isOwnProfile = (p: Profile): boolean =>
+  !p.role || p.role === "owner";
 
-let cachedProfiles: Profile[] | null = null;
-let cachedCurrentId: string | null = null;
+interface ProfilesSnapshot {
+  /** null until loaded */
+  profiles: Profile[] | null;
+  currentId: string | null;
+}
+
+/** Used before the choice was stored per account; read once as a fallback */
+const LEGACY_CURRENT_PROFILE_KEY = "@toothly_current_profile";
+const currentProfileKey = (uid: string) =>
+  `${LEGACY_CURRENT_PROFILE_KEY}_${uid}`;
+
+let state: ProfilesSnapshot = { profiles: null, currentId: null };
+const listeners = new Set<() => void>();
+
+/** The list is shown while being refreshed, but the next getProfiles() refetches it */
+let stale = false;
+/** Changes whenever a request that is still running must not be stored any more */
+let version = 0;
+let loading: { version: number; promise: Promise<Profile[]> } | null = null;
+let ensuring: { uid: string; promise: Promise<string> } | null = null;
+let closingAccount = false;
+
+function setState(next: Partial<ProfilesSnapshot>): void {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+
+export function subscribeToProfiles(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getProfilesSnapshot(): ProfilesSnapshot {
+  return state;
+}
 
 function getUid(): string {
   const uid = auth.currentUser?.uid;
@@ -26,95 +62,167 @@ function getUid(): string {
 }
 
 export async function getProfiles(): Promise<Profile[]> {
-  if (cachedProfiles) return cachedProfiles;
-  const uid = getUid();
+  if (state.profiles && !stale) return state.profiles;
+  if (loading?.version === version) return loading.promise;
+
+  const request = { version, promise: fetchProfiles(getUid(), version) };
+  loading = request;
+  const done = () => {
+    if (loading === request) loading = null;
+  };
+  request.promise.then(done, done);
+  return request.promise;
+}
+
+async function fetchProfiles(uid: string, at: number): Promise<Profile[]> {
   const list = await getUserProfiles(uid);
-  cachedProfiles = list.map((p: ProfileWithRole) => ({
-    id: p.id,
-    name: p.name,
-    role: p.role,
-  }));
-  return cachedProfiles;
+  const profiles = list.map(({ id, name, role }) => ({ id, name, role }));
+  if (at !== version) {
+    // Something changed meanwhile. Never hand one account's list to another.
+    return auth.currentUser?.uid === uid ? getProfiles() : profiles;
+  }
+  stale = false;
+  setState({ profiles });
+  return profiles;
 }
 
-export async function getCurrentProfileId(): Promise<string | null> {
-  if (cachedCurrentId) return cachedCurrentId;
+async function getCurrentProfileId(): Promise<string | null> {
+  if (state.currentId) return state.currentId;
+  const uid = auth.currentUser?.uid;
+  if (!uid) return null;
   try {
-    const id = await AsyncStorage.getItem(CURRENT_PROFILE_KEY);
-    cachedCurrentId = id;
-    return id;
-  } catch (_) {}
-  return null;
+    return (
+      (await AsyncStorage.getItem(currentProfileKey(uid))) ??
+      (await AsyncStorage.getItem(LEGACY_CURRENT_PROFILE_KEY))
+    );
+  } catch {
+    return null;
+  }
 }
 
-export async function ensureCurrentProfileId(): Promise<string> {
-  let id = await getCurrentProfileId();
+/** Returns a profile the user has access to, creating the first one if there is none */
+export function ensureCurrentProfileId(): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || closingAccount) {
+    return Promise.reject(new Error("Not authenticated"));
+  }
+  if (ensuring?.uid === uid) return ensuring.promise;
+
+  // Shared, so that simultaneous callers cannot create two default profiles
+  const request = { uid, promise: resolveCurrentProfile(uid) };
+  ensuring = request;
+  const done = () => {
+    if (ensuring === request) ensuring = null;
+  };
+  request.promise.then(done, done);
+  return request.promise;
+}
+
+async function resolveCurrentProfile(uid: string): Promise<string> {
+  const migrationError = await whenMigrated(uid).then(
+    () => null,
+    (e: unknown) => ({ e }),
+  );
+  const saved = await getCurrentProfileId();
   const profiles = await getProfiles();
+  if (auth.currentUser?.uid !== uid || closingAccount) {
+    throw new Error("Account changed");
+  }
   if (profiles.length === 0) {
-    const newProfile = await addProfile("Профіль 1");
-    await setCurrentProfileId(newProfile.id);
-    return newProfile.id;
+    // Local profiles may still be waiting to be moved
+    if (migrationError) throw migrationError.e;
+    return (await addProfile("")).id;
   }
-  if (!id || !profiles.some((p) => p.id === id)) {
-    id = profiles[0].id;
-    await setCurrentProfileId(id);
-  }
-  return id;
+  // The user may have switched while the list was loading
+  const id = state.currentId ?? saved;
+  const valid = profiles.find((p) => p.id === id) ?? pickDefault(profiles);
+  if (valid.id !== state.currentId) await setCurrentProfileId(valid.id);
+  return valid.id;
+}
+
+function pickDefault(profiles: Profile[]): Profile {
+  return profiles.find((p) => p.role === "owner") ?? profiles[0];
 }
 
 export async function setCurrentProfileId(id: string): Promise<void> {
-  await AsyncStorage.setItem(CURRENT_PROFILE_KEY, id);
-  cachedCurrentId = id;
+  const uid = getUid();
+  if (id !== state.currentId) setState({ currentId: id });
+  try {
+    await AsyncStorage.setItem(currentProfileKey(uid), id);
+  } catch (e) {
+    // The choice still applies until the app is restarted
+    console.warn("Current profile was not saved:", e);
+  }
 }
 
 export async function addProfile(name: string): Promise<Profile> {
   const uid = getUid();
-  const profileId = await fsCreateProfile(name.trim() || "Профіль", uid);
-  const profile: Profile = { id: profileId, name: name.trim() || "Профіль", role: "owner" };
-  if (cachedProfiles) {
-    cachedProfiles = [...cachedProfiles, profile];
-  } else {
-    cachedProfiles = [profile];
-  }
-  if (cachedProfiles.length === 1) {
-    await setCurrentProfileId(profile.id);
+  const finalName =
+    name.trim() ||
+    i18n.t("profiles.defaultName", {
+      number: (state.profiles?.length ?? 0) + 1,
+    });
+  const id = await fsCreateProfile(finalName, uid);
+  const profile: Profile = { id, name: finalName, role: "owner" };
+  if (auth.currentUser?.uid !== uid) return profile;
+
+  version++; // a list requested before this may not contain the new profile
+  if (state.profiles) {
+    setState({
+      profiles: [...state.profiles.filter((p) => p.id !== id), profile],
+    });
+    if (state.profiles.length === 1) await setCurrentProfileId(id);
   }
   return profile;
 }
 
 export async function updateProfile(id: string, name: string): Promise<void> {
-  await updateProfileName(id, name.trim());
-  if (cachedProfiles) {
-    cachedProfiles = cachedProfiles.map((p) =>
-      p.id === id ? { ...p, name: name.trim() || p.name } : p,
-    );
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await updateProfileName(id, trimmed);
+  version++;
+  if (state.profiles) {
+    setState({
+      profiles: state.profiles.map((p) =>
+        p.id === id ? { ...p, name: trimmed } : p,
+      ),
+    });
   }
 }
 
 export async function deleteProfile(id: string): Promise<void> {
   await fsDeleteProfile(id);
-  if (cachedProfiles) {
-    cachedProfiles = cachedProfiles.filter((p) => p.id !== id);
+  version++;
+  const profiles = state.profiles?.filter((p) => p.id !== id) ?? null;
+  if (state.currentId !== id) {
+    setState({ profiles });
+    return;
   }
-  const current = await getCurrentProfileId();
-  if (current === id) {
-    const profiles = cachedProfiles ?? [];
-    if (profiles.length > 0) {
-      await setCurrentProfileId(profiles[0].id);
-    } else {
-      cachedCurrentId = null;
-      await AsyncStorage.removeItem(CURRENT_PROFILE_KEY);
-    }
-  }
+  const next = profiles?.length ? pickDefault(profiles).id : null;
+  setState({ profiles, currentId: next });
+  if (next) await setCurrentProfileId(next);
+  else await AsyncStorage.removeItem(currentProfileKey(getUid()));
 }
 
-export async function getCurrentProfileRole(): Promise<string> {
-  const profiles = await getProfiles();
-  const id = await getCurrentProfileId();
-  return profiles.find((p) => p.id === id)?.role ?? "owner";
-}
-
+/** Makes the next getProfiles() refetch; the current list stays visible until then */
 export function invalidateProfileCache(): void {
-  cachedProfiles = null;
-  cachedCurrentId = null;
+  stale = true;
+  version++;
+}
+
+/** Forgets everything about the signed-in account */
+export function resetProfileStore(): void {
+  version++;
+  stale = false;
+  ensuring = null;
+  closingAccount = false;
+  setState({ profiles: null, currentId: null });
+}
+
+/**
+ * While an account is being deleted its last profile disappears, which must not
+ * result in a new default profile.
+ */
+export function setClosingAccount(closing: boolean): void {
+  closingAccount = closing;
 }

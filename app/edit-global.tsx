@@ -1,325 +1,187 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  Pressable,
-  Alert,
-  Platform,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppTheme } from "../src/theme";
+import React, { useState } from "react";
+import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
-import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
-import { StatusPickerModal } from "../src/components/StatusPickerModal";
-import {
-  loadData,
-  updateGlobalProcedure,
-  deleteGlobalProcedure,
-} from "../src/store/teethStore";
-import { buildGlobalCategoryMaps, GLOBAL_PROCEDURE_TYPES } from "../src/types";
-import type { StatusMaps } from "../src/types";
 import { useTranslation } from "react-i18next";
+import { CategoryField } from "../src/components/CategoryField";
+import {
+  DateCard,
+  DeleteButton,
+  FormCard,
+  FormInput,
+  RecordFormLayout,
+  RecordPlaceholder,
+} from "../src/components/RecordForm";
+import { useProfileData } from "../src/hooks/useProfileData";
+import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
+import {
+  deleteGlobalProcedure,
+  updateGlobalProcedure,
+} from "../src/store/teethStore";
+import type { GlobalProcedure } from "../src/types";
+import {
+  firstParam,
+  isSameDay,
+  parseDate,
+  pickOffered,
+  toPastISO,
+} from "../src/utils/recordForm";
+import { saveInBackground } from "../src/utils/saveInBackground";
 
 export default function EditGlobalScreen() {
-  const { t, i18n } = useTranslation();
-  const { colors } = useAppTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ id: string }>();
-  const procedureId = params.id!;
+  const procedureId = firstParam(params.id);
+  const { data, loading, error, reload } = useProfileData();
 
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
-  const [type, setType] = useState<string>("cleaning");
-  const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [categoryMaps, setCategoryMaps] = useState<StatusMaps>(buildGlobalCategoryMaps());
-  const [typePickerVisible, setTypePickerVisible] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const current = data?.globalProcedures.find((p) => p.id === procedureId);
+  // See edit-record: remote changes must not overwrite what is being typed.
+  const [initial, setInitial] = useState<GlobalProcedure | undefined>(current);
+  if (!initial && current) setInitial(current);
 
-  useEffect(() => {
-    const localizedGlobalTypes = Object.fromEntries(
-      Object.keys(GLOBAL_PROCEDURE_TYPES).map((k) => [
-        k,
-        t(`globalProcedureTypes.${k}`, { defaultValue: GLOBAL_PROCEDURE_TYPES[k] }),
-      ]),
+  if (!initial) {
+    return (
+      <>
+        <Stack.Screen options={{ title: t("global.viewTitle") }} />
+        <RecordPlaceholder
+          loading={loading}
+          error={data ? null : error}
+          onRetry={reload}
+        />
+      </>
     );
-    loadData().then((data) => {
-      setCategoryMaps(buildGlobalCategoryMaps(data.customGlobalCategories, localizedGlobalTypes));
-      const proc = data.globalProcedures.find((p) => p.id === procedureId);
-      if (proc) {
-        setTitle(proc.title);
-        setNotes(proc.notes ?? "");
-        setType(proc.type);
-        setDate(new Date(proc.date));
-        setLoaded(true);
-      }
-    });
-  }, [procedureId, i18n.language]);
+  }
+  return <EditGlobalForm initial={initial} deleted={!!data && !current} />;
+}
 
-  const onDateChange = (_e: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === "android") setShowDatePicker(false);
-    if (selected) setDate(selected);
-  };
+function EditGlobalForm({
+  initial,
+  deleted,
+}: {
+  initial: GlobalProcedure;
+  deleted: boolean;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { data, canEdit, globalCategoryMaps } = useProfileData();
+
+  const initialNotes = initial.notes ?? "";
+  const [initialDate] = useState(() => parseDate(initial.date));
+  const [title, setTitle] = useState(initial.title);
+  const [notes, setNotes] = useState(initialNotes);
+  const [chosenType, setType] = useState(initial.type);
+  const [date, setDate] = useState(initialDate);
+
+  // The procedure's own type stays valid even when archived and not offered.
+  const type = pickOffered(globalCategoryMaps, chosenType, initial.type);
+
+  const canSave = canEdit && !deleted;
+
+  const titleChanged = title.trim() !== initial.title.trim();
+  const notesChanged = notes.trim() !== initialNotes.trim();
+  const typeChanged = type !== initial.type;
+  const dateChanged = !isSameDay(date, initialDate);
+  const hasChanges = titleChanged || notesChanged || typeChanged || dateChanged;
 
   const save = () => {
-    const titleStr = title.trim();
-    if (!titleStr) {
+    if (!canSave) return;
+    if (!title.trim()) {
       Alert.alert(t("common.error"), t("common.enterTitle"));
       return;
     }
-    updateGlobalProcedure(procedureId, {
-      title: titleStr,
-      notes: notes.trim() || undefined,
-      type,
-      date: date.toISOString(),
-    }).catch(() => {});
-    router.back();
+    leave(() => {
+      if (!hasChanges) return;
+      saveInBackground(
+        updateGlobalProcedure(initial.id, {
+          ...(titleChanged ? { title: title.trim() } : null),
+          ...(notesChanged ? { notes: notes.trim() } : null),
+          ...(typeChanged ? { type } : null),
+          ...(dateChanged ? { date: toPastISO(date) } : null),
+        }),
+      );
+    });
+  };
+
+  const { leave, leaving } = useUnsavedChangesGuard(
+    canSave && hasChanges,
+    save,
+  );
+
+  const changeType = (next: string) => {
+    // A title that was filled in from the type name follows the new type.
+    if (title.trim() === globalCategoryMaps.labels[type]) {
+      setTitle(globalCategoryMaps.labels[next] ?? title);
+    }
+    setType(next);
   };
 
   const handleDelete = () => {
-    Alert.alert(t("global.deleteTitle"), title, [
+    Alert.alert(t("global.deleteTitle"), initial.title, [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
         style: "destructive",
-        onPress: () => {
-          deleteGlobalProcedure(procedureId).catch(() => {});
-          router.back();
-        },
+        onPress: () =>
+          leave(() => saveInBackground(deleteGlobalProcedure(initial.id))),
       },
     ]);
   };
 
-  if (!loaded) return null;
+  const readOnly = !!data && !canEdit;
+  const notice = leaving
+    ? undefined
+    : deleted
+      ? t("record.deletedWhileEditing")
+      : readOnly
+        ? t("record.readOnly")
+        : undefined;
 
   return (
     <>
-      <Stack.Screen options={{ title: t("global.editTitle") }} />
-      <View style={[styles.root, { backgroundColor: colors.bg }]}>
-        <KeyboardAwareScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          enableOnAndroid
-          extraScrollHeight={160}
-          extraHeight={160}
-          keyboardOpeningTime={0}
-        >
-          {/* Type */}
-          <View style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
-            <Text style={[styles.cardTitle, { color: colors.textSecondary }]}>{t("global.typeLabel")}</Text>
-            <Pressable
-              style={[styles.categoryTrigger, { backgroundColor: colors.inputBg }]}
-              onPress={() => setTypePickerVisible(true)}
-            >
-              <View
-                style={[
-                  styles.categoryDot,
-                  { backgroundColor: categoryMaps.borderColors[type] ?? "#9E9E9E" },
-                ]}
-              />
-              <Text style={[styles.categoryTriggerText, { color: colors.text }]}>
-                {categoryMaps.labels[type] ?? type}
-              </Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.chevron} />
-            </Pressable>
-          </View>
-
-          {/* Details */}
-          <View style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
-            <Text style={[styles.cardTitle, { color: colors.textSecondary }]}>{t("common.details")}</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text }]}
-              placeholder={t("global.titlePlaceholder")}
-              value={title}
-              onChangeText={setTitle}
-              placeholderTextColor={colors.textTertiary}
-            />
-            <TextInput
-              style={[styles.input, styles.textArea, { backgroundColor: colors.inputBg, color: colors.text }]}
-              placeholder={t("global.notesPlaceholder")}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
-
-          {/* Date */}
-          <View style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
-            <View style={styles.cardRow}>
-              <View style={[styles.cardRowIcon, { backgroundColor: colors.accentBg }]}>
-                <Ionicons name="calendar-outline" size={18} color={colors.accent} />
-              </View>
-              <View style={styles.cardRowBody}>
-                <Text style={[styles.cardRowLabel, { color: colors.textTertiary }]}>{t("global.dateLabel")}</Text>
-              </View>
-              {Platform.OS === "ios" ? (
-                <DateTimePicker
-                  value={date}
-                  mode="date"
-                  display="compact"
-                  maximumDate={new Date()}
-                  onChange={onDateChange}
-                  locale={i18n.language}
-                  accentColor={colors.accent}
-                  textColor={colors.text}
-                  themeVariant={colors.isDark ? "dark" : "light"}
-                  style={{ alignSelf: "center" }}
-                />
-              ) : (
-                <>
-                  <Pressable
-                    onPress={() => setShowDatePicker(true)}
-                    style={{ alignSelf: "center" }}
-                  >
-                    <Text style={[styles.cardRowValue, { color: colors.text }]}>
-                      {date.toLocaleDateString("uk-UA", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </Text>
-                  </Pressable>
-                  {showDatePicker && (
-                    <DateTimePicker
-                      value={date}
-                      mode="date"
-                      display="default"
-                      maximumDate={new Date()}
-                      onChange={onDateChange}
-                    />
-                  )}
-                </>
-              )}
-            </View>
-          </View>
-
-          {/* Delete */}
-          <Pressable
-            style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.7 }]}
-            onPress={handleDelete}
-          >
-            <Ionicons name="trash-outline" size={18} color={colors.destructive} />
-            <Text style={[styles.deleteBtnText, { color: colors.destructive }]}>
-              {t("global.deleteTitle").replace("?", "")}
-            </Text>
-          </Pressable>
-        </KeyboardAwareScrollView>
-        <View style={[styles.bottomBar, { borderTopColor: colors.border, paddingBottom: insets.bottom + 8 }]}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.saveBtn,
-              { backgroundColor: colors.accent, shadowColor: colors.accent },
-              pressed && styles.saveBtnPressed,
-            ]}
-            onPress={save}
-          >
-            <Text style={[styles.saveBtnText, { color: colors.white }]}>{t("common.save")}</Text>
-          </Pressable>
-        </View>
-      </View>
-      <StatusPickerModal
-        visible={typePickerVisible}
-        onClose={() => setTypePickerVisible(false)}
-        title={t("global.typeLabel")}
-        selected={type}
-        maps={categoryMaps}
-        onSelect={(v) => { setType(v); setTypePickerVisible(false); }}
-        onManage={() => { router.push("/statuses"); setTypePickerVisible(false); }}
-        manageLabel={t("common.manageCategories")}
-        showEmpty={false}
+      <Stack.Screen
+        options={{
+          title: readOnly ? t("global.viewTitle") : t("global.editTitle"),
+        }}
       />
+      <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
+        <CategoryField
+          label={t("global.typeLabel")}
+          value={type}
+          onChange={changeType}
+          maps={globalCategoryMaps}
+          disabled={!canSave}
+          onManage={() => router.push("/statuses")}
+        />
+
+        <FormCard title={t("common.details")}>
+          <FormInput
+            placeholder={t("global.titlePlaceholder")}
+            value={title}
+            onChangeText={setTitle}
+            editable={!readOnly}
+          />
+          <FormInput
+            placeholder={t("global.notesPlaceholder")}
+            value={notes}
+            onChangeText={setNotes}
+            editable={!readOnly}
+            multiline
+          />
+        </FormCard>
+
+        <DateCard
+          label={t("global.dateLabel")}
+          date={date}
+          onChange={setDate}
+          disabled={!canSave}
+        />
+
+        {canSave && (
+          <DeleteButton
+            label={t("global.deleteProcedure")}
+            onPress={handleDelete}
+          />
+        )}
+      </RecordFormLayout>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: { flex: 1 },
-  content: { padding: 16, paddingBottom: 24 },
-  bottomBar: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  card: {
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 12,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginBottom: 12,
-  },
-  cardRow: { flexDirection: "row", alignItems: "center" },
-  cardRowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  cardRowBody: { flex: 1, paddingTop: 2 },
-  cardRowLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 3,
-  },
-  cardRowValue: { fontSize: 15, fontWeight: "600" },
-  categoryTrigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    gap: 12,
-  },
-  categoryDot: { width: 12, height: 12, borderRadius: 6 },
-  categoryTriggerText: { flex: 1, fontSize: 15, fontWeight: "600" },
-  input: {
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    marginBottom: 8,
-  },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
-  saveBtn: {
-    paddingVertical: 16,
-    borderRadius: 18,
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  saveBtnPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  saveBtnText: { fontSize: 17, fontWeight: "700", letterSpacing: 0.3 },
-  deleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 16,
-    paddingVertical: 12,
-  },
-  deleteBtnText: { fontSize: 15, fontWeight: "600" },
-});

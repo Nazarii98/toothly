@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { useColorScheme } from "react-native";
@@ -20,6 +21,8 @@ export interface ColorTokens {
   textSecondary: string;
   textTertiary: string;
   accent: string;
+  /** Text and icons placed on top of `accent`. */
+  onAccent: string;
   accentBg: string;
   border: string;
   shadow: string;
@@ -39,15 +42,16 @@ const lightColors: ColorTokens = {
   card: "#fff",
   cardSecondary: "#f6faf8",
   text: "#1a3d32",
-  textSecondary: "#5a7a6a",
-  textTertiary: "#8a9a90",
+  textSecondary: "#547263",
+  textTertiary: "#64746a",
   accent: "#2d5a4a",
+  onAccent: "#fff",
   accentBg: "#eef5f1",
   border: "#e8ece8",
   shadow: "#1a3d32",
   overlay: "rgba(0,0,0,0.3)",
   chevron: "#8a9a90",
-  destructive: "#c06060",
+  destructive: "#b94e4e",
   inputBg: "#f5f8f6",
   badgeBg: "#e8f5ee",
   white: "#fff",
@@ -62,8 +66,9 @@ const darkColors: ColorTokens = {
   cardSecondary: "#1e1e1e",
   text: "#e6e6e8",
   textSecondary: "#929296",
-  textTertiary: "#5c5c60",
+  textTertiary: "#7f7f84",
   accent: "#78b8a0",
+  onAccent: "#0a0a0a",
   accentBg: "#142220",
   border: "#262628",
   shadow: "#000",
@@ -84,14 +89,15 @@ const emeraldColors: ColorTokens = {
   cardSecondary: "#1f3029",
   text: "#e8f0ec",
   textSecondary: "#9ab0a4",
-  textTertiary: "#6a8078",
+  textTertiary: "#839890",
   accent: "#5cb896",
+  onAccent: "#0f1a15",
   accentBg: "#1a3d32",
   border: "#2a3d34",
   shadow: "#000",
   overlay: "rgba(0,0,0,0.55)",
   chevron: "#6a8078",
-  destructive: "#e07070",
+  destructive: "#e07272",
   inputBg: "#1f3029",
   badgeBg: "#1a3d32",
   white: "#fff",
@@ -106,14 +112,15 @@ const oceanColors: ColorTokens = {
   cardSecondary: "#1a2d44",
   text: "#dce8f5",
   textSecondary: "#8aa4c0",
-  textTertiary: "#5c7a9a",
+  textTertiary: "#7b95b0",
   accent: "#4da6e0",
+  onAccent: "#0c1929",
   accentBg: "#15314a",
   border: "#1e3650",
   shadow: "#000",
   overlay: "rgba(0,0,0,0.55)",
   chevron: "#5c7a9a",
-  destructive: "#e07070",
+  destructive: "#e07272",
   inputBg: "#1a2d44",
   badgeBg: "#15314a",
   white: "#fff",
@@ -128,14 +135,15 @@ const lavenderColors: ColorTokens = {
   cardSecondary: "#f8f5fc",
   text: "#2d1f4e",
   textSecondary: "#6b5a8a",
-  textTertiary: "#9488a8",
+  textTertiary: "#76678d",
   accent: "#7c5cbf",
+  onAccent: "#fff",
   accentBg: "#efe8f8",
   border: "#e4dbed",
   shadow: "#2d1f4e",
   overlay: "rgba(0,0,0,0.3)",
   chevron: "#9488a8",
-  destructive: "#c06060",
+  destructive: "#b74a4a",
   inputBg: "#f6f2fb",
   badgeBg: "#efe8f8",
   white: "#fff",
@@ -149,15 +157,16 @@ const sunsetColors: ColorTokens = {
   card: "#fff",
   cardSecondary: "#fdf8f4",
   text: "#3d2415",
-  textSecondary: "#8a6a55",
-  textTertiary: "#a89080",
+  textSecondary: "#846551",
+  textTertiary: "#846b5a",
   accent: "#d47830",
+  onAccent: "#2a180d",
   accentBg: "#fef0e4",
   border: "#f0e0d0",
   shadow: "#3d2415",
   overlay: "rgba(0,0,0,0.3)",
   chevron: "#a89080",
-  destructive: "#c06060",
+  destructive: "#b94e4e",
   inputBg: "#faf4ee",
   badgeBg: "#fef0e4",
   white: "#fff",
@@ -172,8 +181,9 @@ const midnightColors: ColorTokens = {
   cardSecondary: "#252038",
   text: "#e4e0f0",
   textSecondary: "#a098b8",
-  textTertiary: "#6e6588",
+  textTertiary: "#8e85a5",
   accent: "#a87cee",
+  onAccent: "#13111c",
   accentBg: "#2a2040",
   border: "#302848",
   shadow: "#000",
@@ -188,7 +198,10 @@ const midnightColors: ColorTokens = {
   isDark: true,
 };
 
-const THEME_MAP: Record<string, ColorTokens> = {
+export const THEME_COLORS: Record<
+  Exclude<ThemePreference, "system">,
+  ColorTokens
+> = {
   light: lightColors,
   dark: darkColors,
   emerald: emeraldColors,
@@ -197,11 +210,6 @@ const THEME_MAP: Record<string, ColorTokens> = {
   sunset: sunsetColors,
   midnight: midnightColors,
 };
-
-export const THEME_COLORS: Record<
-  Exclude<ThemePreference, "system">,
-  ColorTokens
-> = THEME_MAP as any;
 
 interface ThemeContextValue {
   colors: ColorTokens;
@@ -229,7 +237,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setPreference = useCallback((p: ThemePreference) => {
     setPreferenceState(p);
-    setThemePreference(p);
+    // The choice still applies to this session if it cannot be stored.
+    setThemePreference(p).catch(() => {});
   }, []);
 
   const resolvedTheme =
@@ -239,28 +248,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         : "light"
       : preference;
 
-  const colors = THEME_MAP[resolvedTheme] ?? lightColors;
+  const colors = THEME_COLORS[resolvedTheme];
+
+  const value = useMemo(
+    () => ({ colors, preference, setPreference }),
+    [colors, preference, setPreference],
+  );
 
   if (!loaded) return null;
 
   return (
-    <ThemeContext.Provider value={{ colors, preference, setPreference }}>
-      {children}
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
 }
 
 export function useAppTheme() {
   return useContext(ThemeContext);
 }
-
-export const THEME_LABELS: Record<ThemePreference, string> = {
-  system: "Системна",
-  light: "Світла",
-  dark: "Темна",
-  emerald: "Смарагд",
-  ocean: "Океан",
-  lavender: "Лаванда",
-  sunset: "Захід сонця",
-  midnight: "Опівніч",
-};

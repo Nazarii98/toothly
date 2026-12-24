@@ -17,7 +17,7 @@ export interface ToothEvent {
 
   // Поля зміни статусу (необов'язково)
   statusAfter?: ToothStatus;
-  changedBy?: string;    // UID користувача
+  changedBy?: string; // UID користувача
   changedByEmail?: string;
 
   // Поля запису процедури (необов'язково)
@@ -45,6 +45,8 @@ export interface CustomStatus {
   id: string;
   label: string;
   color: string; // hex, e.g. "#E91E63"
+  /** Deleted while still in use: keeps its label in history, no longer offered in pickers */
+  archived?: boolean;
 }
 
 /** Custom item for tooth-record categories or global-procedure categories */
@@ -52,6 +54,8 @@ export interface CustomCategory {
   id: string;
   label: string;
   color: string; // hex
+  /** Deleted while still in use: keeps its label in history, no longer offered in pickers */
+  archived?: boolean;
 }
 
 export interface AppData {
@@ -60,6 +64,48 @@ export interface AppData {
   customStatuses: CustomStatus[];
   customToothCategories: CustomCategory[];
   customGlobalCategories: CustomCategory[];
+}
+
+/**
+ * Tooth status at a moment in time: the latest `statusAfter` at or before `atMs`,
+ * or the latest one overall when `atMs` is omitted. Does not depend on event order,
+ * except that on equal dates the event listed first wins (lists are newest first).
+ */
+export function getCurrentStatus(
+  record: ToothRecord | undefined,
+  atMs?: number,
+): ToothStatus | undefined {
+  let status: ToothStatus | undefined;
+  let latest = -Infinity;
+  for (const e of record?.events ?? []) {
+    if (!e.statusAfter) continue;
+    const ms = Date.parse(e.date);
+    if (Number.isNaN(ms) || ms <= latest) continue;
+    if (atMs !== undefined && ms > atMs) continue;
+    latest = ms;
+    status = e.statusAfter;
+  }
+  return status;
+}
+
+export type CustomKind = "status" | "toothCategory" | "globalCategory";
+
+/** How many events/procedures reference a custom status or category */
+export function countCustomUsage(
+  data: AppData,
+  kind: CustomKind,
+  id: string,
+): number {
+  if (kind === "globalCategory") {
+    return data.globalProcedures.filter((p) => p.type === id).length;
+  }
+  let count = 0;
+  for (const record of Object.values(data.teeth)) {
+    for (const e of record.events) {
+      if ((kind === "status" ? e.statusAfter : e.category) === id) count++;
+    }
+  }
+  return count;
 }
 
 /** Format for exported profile (backup/restore) */
@@ -85,6 +131,15 @@ export interface StatusMaps {
   options: [string, string][];
 }
 
+/** Picker options: archived custom items keep their label but are not offered */
+function activeOptions(
+  labels: Record<string, string>,
+  custom: { id: string; archived?: boolean }[],
+): [string, string][] {
+  const archived = new Set(custom.filter((c) => c.archived).map((c) => c.id));
+  return Object.entries(labels).filter(([id]) => !archived.has(id));
+}
+
 /** Tooth status maps */
 export function buildStatusMaps(
   customStatuses: CustomStatus[] = [],
@@ -102,7 +157,7 @@ export function buildStatusMaps(
     labels,
     colors,
     borderColors,
-    options: Object.entries(labels),
+    options: activeOptions(labels, customStatuses),
   };
 }
 
@@ -123,7 +178,7 @@ export function buildToothCategoryMaps(
     labels,
     colors,
     borderColors,
-    options: Object.entries(labels),
+    options: activeOptions(labels, custom),
   };
 }
 
@@ -144,27 +199,9 @@ export function buildGlobalCategoryMaps(
     labels,
     colors,
     borderColors,
-    options: Object.entries(labels),
+    options: activeOptions(labels, custom),
   };
 }
-
-export const QUADRANT_LABELS: Record<string, string> = {
-  "1": "Верхня щелепа, права",
-  "2": "Верхня щелепа, ліва",
-  "3": "Нижня щелепа, ліва",
-  "4": "Нижня щелепа, права",
-};
-
-export const TOOTH_NAMES: Record<string, string> = {
-  "1": "Центральний різець",
-  "2": "Бічний різець",
-  "3": "Ікло",
-  "4": "Перший премоляр",
-  "5": "Другий премоляр",
-  "6": "Перший моляр",
-  "7": "Другий моляр",
-  "8": "Третій моляр (зуб мудрості)",
-};
 
 // ── Tooth statuses ──────────────────────────────────────────────────────────
 
@@ -178,7 +215,7 @@ export const STATUS_LABELS: Record<string, string> = {
   other: "Інше",
 };
 
-export const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<string, string> = {
   healthy: "rgba(76, 175, 80, 0.4)",
   treatment: "rgba(229, 57, 53, 0.4)",
   cavity: "rgba(93, 46, 12, 0.45)",
@@ -188,7 +225,7 @@ export const STATUS_COLORS: Record<string, string> = {
   other: "rgba(96, 125, 139, 0.35)",
 };
 
-export const STATUS_BORDER_COLORS: Record<string, string> = {
+const STATUS_BORDER_COLORS: Record<string, string> = {
   healthy: "#4CAF50",
   treatment: "#E53935",
   cavity: "#5D2E0C",
@@ -210,7 +247,7 @@ export const TOOTH_CATEGORY_LABELS: Record<string, string> = {
   other: "Інше",
 };
 
-export const TOOTH_CATEGORY_COLORS: Record<string, string> = {
+const TOOTH_CATEGORY_COLORS: Record<string, string> = {
   checkup: "rgba(33, 150, 243, 0.4)",
   treatment: "rgba(255, 152, 0, 0.45)",
   filling: "rgba(156, 39, 176, 0.4)",
@@ -220,7 +257,7 @@ export const TOOTH_CATEGORY_COLORS: Record<string, string> = {
   other: "rgba(158, 158, 158, 0.3)",
 };
 
-export const TOOTH_CATEGORY_BORDER_COLORS: Record<string, string> = {
+const TOOTH_CATEGORY_BORDER_COLORS: Record<string, string> = {
   checkup: "#2196F3",
   treatment: "#FF9800",
   filling: "#9C27B0",
@@ -240,7 +277,7 @@ export const GLOBAL_PROCEDURE_TYPES: Record<string, string> = {
   other: "Інше",
 };
 
-export const GLOBAL_CATEGORY_COLORS: Record<string, string> = {
+const GLOBAL_CATEGORY_COLORS: Record<string, string> = {
   cleaning: "rgba(76, 175, 80, 0.4)",
   whitening: "rgba(255, 193, 7, 0.4)",
   fluoride: "rgba(0, 188, 212, 0.4)",
@@ -248,7 +285,7 @@ export const GLOBAL_CATEGORY_COLORS: Record<string, string> = {
   other: "rgba(158, 158, 158, 0.3)",
 };
 
-export const GLOBAL_CATEGORY_BORDER_COLORS: Record<string, string> = {
+const GLOBAL_CATEGORY_BORDER_COLORS: Record<string, string> = {
   cleaning: "#4CAF50",
   whitening: "#FFC107",
   fluoride: "#00BCD4",

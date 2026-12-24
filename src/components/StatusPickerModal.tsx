@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassModal } from "./GlassModal";
 import { useAppTheme } from "../theme";
@@ -38,14 +38,20 @@ export function StatusPickerModal({
   return (
     <GlassModal visible={visible} onClose={onClose}>
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+        <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
           {title}
         </Text>
-        <Pressable onPress={onClose} hitSlop={12}>
-          <Text style={[styles.done, { color: colors.accent }]}>{t("common.done")}</Text>
+        <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
+          <Text style={[styles.done, { color: colors.accent }]}>
+            {t("common.done")}
+          </Text>
         </Pressable>
       </View>
-      <View style={styles.list}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.list}
+        alwaysBounceVertical={false}
+      >
         {options.map(([value, label]) => {
           const isSelected = (selected ?? "") === value;
           const color =
@@ -59,6 +65,8 @@ export function StatusPickerModal({
                 pressed && { backgroundColor: colors.statusOptionBg },
               ]}
               onPress={() => onSelect(value)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isSelected }}
             >
               <View style={[styles.dot, { backgroundColor: color }]} />
               <Text
@@ -82,16 +90,23 @@ export function StatusPickerModal({
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
       {onManage && (
         <View style={[styles.footer, { borderTopColor: colors.border }]}>
-          <Pressable style={styles.manageBtn} hitSlop={12} onPress={onManage}>
+          <Pressable
+            style={styles.manageBtn}
+            hitSlop={12}
+            onPress={onManage}
+            accessibilityRole="button"
+          >
             <Ionicons
               name="settings-outline"
               size={16}
               color={colors.textSecondary}
             />
-            <Text style={[styles.manageBtnText, { color: colors.textSecondary }]}>
+            <Text
+              style={[styles.manageBtnText, { color: colors.textSecondary }]}
+            >
               {manageLabel ?? t("tooth.manageStatuses")}
             </Text>
           </Pressable>
@@ -119,6 +134,10 @@ const styles = StyleSheet.create({
   done: {
     fontSize: 16,
     fontWeight: "600",
+  },
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   list: {
     padding: 12,

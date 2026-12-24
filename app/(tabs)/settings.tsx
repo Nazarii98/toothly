@@ -1,65 +1,66 @@
 import React, { useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
   Alert,
-  TextInput,
-  Linking,
-  ScrollView,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useAppTheme, THEME_COLORS } from "../../src/theme";
 import type { ThemePreference } from "../../src/store/themeStore";
-import { GlassModal } from "../../src/components/GlassModal";
 import { useAuth } from "../../src/AuthProvider";
-import { useTranslation } from "react-i18next";
 import { LANGUAGES, changeLanguage } from "../../src/i18n";
+import { hexToRgba } from "../../src/types";
+import { LINKS, openLink } from "../../src/utils/links";
+import {
+  SettingsRow,
+  SettingsSection,
+} from "../../src/components/settings/SettingsSection";
+import {
+  SettingsModal,
+  SettingsOption,
+} from "../../src/components/settings/SettingsModal";
+import {
+  ChangePasswordModal,
+  DeleteAccountModal,
+} from "../../src/components/settings/AccountModals";
 
-function hexToRgb(hex: string): string {
-  const h = hex.replace("#", "");
-  const n = parseInt(h, 16);
-  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-}
+const THEME_ICONS: Record<ThemePreference, keyof typeof Ionicons.glyphMap> = {
+  system: "phone-portrait-outline",
+  light: "sunny-outline",
+  dark: "moon-outline",
+  emerald: "leaf-outline",
+  ocean: "water-outline",
+  lavender: "flower-outline",
+  sunset: "partly-sunny-outline",
+  midnight: "planet-outline",
+};
 
-const THEME_OPTIONS: { value: ThemePreference; icon: string }[] = [
-  { value: "system", icon: "phone-portrait-outline" },
-  { value: "light", icon: "sunny-outline" },
-  { value: "dark", icon: "moon-outline" },
-  { value: "emerald", icon: "leaf-outline" },
-  { value: "ocean", icon: "water-outline" },
-  { value: "lavender", icon: "flower-outline" },
-  { value: "sunset", icon: "partly-sunny-outline" },
-  { value: "midnight", icon: "planet-outline" },
-];
+const THEMES = Object.keys(THEME_ICONS) as ThemePreference[];
+
+type OpenModal = "theme" | "language" | "password" | "delete" | null;
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const { colors, preference, setPreference } = useAppTheme();
-  const { user, signOut, changePassword, deleteAccount } = useAuth();
+  const { user, signOut } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const HEADER_HEIGHT = insets.top + (Platform.OS === "ios" ? 44 : 56);
-  const bgRgb = hexToRgb(colors.bg);
-  const [themeModalOpen, setThemeModalOpen] = useState(false);
-  const [langModalOpen, setLangModalOpen] = useState(false);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [deletePassword, setDeletePassword] = useState("");
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [pwModalOpen, setPwModalOpen] = useState(false);
-  const [currentPw, setCurrentPw] = useState("");
-  const [newPw, setNewPw] = useState("");
-  const [confirmPw, setConfirmPw] = useState("");
-  const [pwLoading, setPwLoading] = useState(false);
+  const headerHeight = insets.top + (Platform.OS === "ios" ? 44 : 56);
+  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const closeModal = () => setOpenModal(null);
 
   const currentLang =
     LANGUAGES.find((l) => l.code === i18n.language) ?? LANGUAGES[0];
+
+  const showError = () => Alert.alert(t("common.error"), t("errors.unknown"));
 
   const handleSignOut = () => {
     Alert.alert(t("settings.signOutTitle"), t("settings.signOutMessage"), [
@@ -67,346 +68,117 @@ export default function SettingsScreen() {
       {
         text: t("settings.signOut"),
         style: "destructive",
-        onPress: () => signOut(),
+        onPress: () => signOut().catch(showError),
       },
     ]);
   };
 
-  const handleDeleteAccount = async () => {
-    if (!deletePassword) {
-      Alert.alert(t("common.error"), t("settings.passwordLabel"));
-      return;
-    }
-    setDeleteLoading(true);
-    try {
-      await deleteAccount(deletePassword);
-    } catch (e: any) {
-      const msg =
-        e.code === "auth/wrong-password" || e.code === "auth/invalid-credential"
-          ? t("settings.wrongPassword")
-          : t("settings.deleteError");
-      Alert.alert(t("common.error"), msg);
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
-
-  const handleChangePassword = async () => {
-    if (!currentPw || !newPw) {
-      Alert.alert(t("common.error"), t("common.fillAllFields"));
-      return;
-    }
-    if (newPw.length < 6) {
-      Alert.alert(t("common.error"), t("settings.passwordMinLength"));
-      return;
-    }
-    if (newPw !== confirmPw) {
-      Alert.alert(t("common.error"), t("settings.passwordMismatch"));
-      return;
-    }
-    setPwLoading(true);
-    try {
-      await changePassword(currentPw, newPw);
-      setPwModalOpen(false);
-      setCurrentPw("");
-      setNewPw("");
-      setConfirmPw("");
-      Alert.alert(t("common.done"), t("settings.passwordChanged"));
-    } catch (e: any) {
-      const msg =
-        e.code === "auth/wrong-password" || e.code === "auth/invalid-credential"
-          ? t("settings.wrongCurrentPassword")
-          : t("settings.changePasswordError");
-      Alert.alert(t("common.error"), msg);
-    } finally {
-      setPwLoading(false);
-    }
-  };
+  // The licence of the 3D teeth model requires this credit (assets/models).
+  const showModelCredit = () =>
+    Alert.alert(t("legal.modelCredit"), t("legal.modelCreditText"), [
+      {
+        text: t("legal.modelSource"),
+        onPress: () => openLink(LINKS.modelSource),
+      },
+      {
+        text: t("legal.modelLicence"),
+        onPress: () => openLink(LINKS.modelLicence),
+      },
+      { text: t("common.close"), style: "cancel" },
+    ]);
 
   return (
-    <View style={[styles.safe, { backgroundColor: colors.bg }]}>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <ScrollView
-        style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: HEADER_HEIGHT + 12 },
+          { paddingTop: headerHeight + 12 },
         ]}
-        scrollIndicatorInsets={{ top: HEADER_HEIGHT }}
+        scrollIndicatorInsets={{ top: headerHeight }}
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
-          ]}
-        >
-          <Pressable
-            style={styles.menuRow}
+        <SettingsSection>
+          <SettingsRow
+            icon="person"
+            label={t("profiles.title")}
             onPress={() => router.push("/profiles")}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons name="person" size={22} color={colors.accent} />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("settings.profile")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
           />
-          <Pressable
-            style={styles.menuRow}
+          <SettingsRow
+            icon="color-palette-outline"
+            label={t("settings.statusesMenu")}
             onPress={() => router.push("/statuses")}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name="color-palette-outline"
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("settings.statusesMenu")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-        </View>
+          />
+        </SettingsSection>
 
-        <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>
-          {t("settings.appearance")}
-        </Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
-          ]}
-        >
-          <Pressable
-            style={styles.menuRow}
-            onPress={() => setThemeModalOpen(true)}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name={
-                  (THEME_OPTIONS.find((o) => o.value === preference)?.icon ??
-                    "phone-portrait-outline") as any
-                }
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.menuLabel, { color: colors.text }]}>
-                {t("settings.theme")}
-              </Text>
-              <Text style={[styles.menuHint, { color: colors.textTertiary }]}>
-                {t(`themes.${preference}`, { defaultValue: preference })}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+        <SettingsSection title={t("settings.appearance")}>
+          <SettingsRow
+            icon={THEME_ICONS[preference]}
+            label={t("settings.theme")}
+            value={t(`themes.${preference}`)}
+            onPress={() => setOpenModal("theme")}
           />
-          <Pressable
-            style={styles.menuRow}
-            onPress={() => setLangModalOpen(true)}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name="language-outline"
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.menuLabel, { color: colors.text }]}>
-                {t("settings.language")}
-              </Text>
-              <Text style={[styles.menuHint, { color: colors.textTertiary }]}>
-                {currentLang.flag} {currentLang.label}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-        </View>
+          <SettingsRow
+            icon="language-outline"
+            label={t("settings.language")}
+            value={`${currentLang.flag} ${currentLang.label}`}
+            onPress={() => setOpenModal("language")}
+          />
+        </SettingsSection>
 
-        <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>
-          {t("settings.general")}
-        </Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
-          ]}
-        >
-          <Pressable
-            style={styles.menuRow}
-            onPress={() => Linking.openURL("https://toothly.arche.technology/")}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name="information-circle-outline"
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("settings.aboutToothly")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+        <SettingsSection title={t("settings.account")}>
+          <SettingsRow
+            icon="mail"
+            label={t("login.emailPlaceholder")}
+            value={user?.email ?? "—"}
           />
-          <Pressable
-            style={styles.menuRow}
-            onPress={() =>
-              Linking.openURL("https://toothly.arche.technology/privacy")
-            }
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("legal.privacyPolicy")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+          <SettingsRow
+            icon="key-outline"
+            label={t("settings.changePassword")}
+            onPress={() => setOpenModal("password")}
           />
-          <Pressable
-            style={styles.menuRow}
-            onPress={() =>
-              Linking.openURL("https://toothly.arche.technology/terms")
-            }
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons
-                name="document-text-outline"
-                size={22}
-                color={colors.accent}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("legal.termsOfService")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-        </View>
+          <SettingsRow
+            icon="log-out-outline"
+            label={t("settings.signOut")}
+            destructive
+            onPress={handleSignOut}
+          />
+          <SettingsRow
+            icon="trash-outline"
+            label={t("settings.deleteAccount")}
+            destructive
+            onPress={() => setOpenModal("delete")}
+          />
+        </SettingsSection>
 
-        <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>
-          {t("settings.account")}
-        </Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
-          ]}
-        >
-          <View style={styles.menuRow}>
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons name="mail" size={22} color={colors.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.menuLabel, { color: colors.text }]}>
-                Email
-              </Text>
-              <Text
-                style={[styles.menuHint, { color: colors.textTertiary }]}
-                numberOfLines={1}
-              >
-                {user?.email ?? "—"}
-              </Text>
-            </View>
-          </View>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+        <SettingsSection title={t("settings.general")}>
+          <SettingsRow
+            icon="information-circle-outline"
+            label={t("settings.aboutToothly")}
+            role="link"
+            onPress={() => openLink(LINKS.about)}
           />
-          <Pressable
-            style={styles.menuRow}
-            onPress={() => setPwModalOpen(true)}
-          >
-            <View
-              style={[styles.menuIcon, { backgroundColor: colors.accentBg }]}
-            >
-              <Ionicons name="key-outline" size={22} color={colors.accent} />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.text }]}>
-              {t("settings.changePassword")}
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+          <SettingsRow
+            icon="shield-checkmark-outline"
+            label={t("legal.privacyPolicy")}
+            role="link"
+            onPress={() => openLink(LINKS.privacy)}
           />
-          <Pressable style={styles.menuRow} onPress={handleSignOut}>
-            <View
-              style={[
-                styles.menuIcon,
-                { backgroundColor: "rgba(192,96,96,0.12)" },
-              ]}
-            >
-              <Ionicons
-                name="log-out-outline"
-                size={22}
-                color={colors.destructive}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.destructive }]}>
-              {t("settings.signOut")}
-            </Text>
-          </Pressable>
-          <View
-            style={[styles.separator, { backgroundColor: colors.border }]}
+          <SettingsRow
+            icon="document-text-outline"
+            label={t("legal.termsOfService")}
+            role="link"
+            onPress={() => openLink(LINKS.terms)}
           />
-          <Pressable
-            style={styles.menuRow}
-            onPress={() => setDeleteModalOpen(true)}
-          >
-            <View
-              style={[
-                styles.menuIcon,
-                { backgroundColor: "rgba(192,96,96,0.12)" },
-              ]}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={22}
-                color={colors.destructive}
-              />
-            </View>
-            <Text style={[styles.menuLabel, { color: colors.destructive }]}>
-              {t("settings.deleteAccount")}
-            </Text>
-          </Pressable>
-        </View>
+          <SettingsRow
+            icon="cube-outline"
+            label={t("legal.modelCredit")}
+            onPress={showModelCredit}
+          />
+        </SettingsSection>
       </ScrollView>
 
       <View
-        style={[styles.header, { height: HEADER_HEIGHT }]}
+        style={[styles.header, { height: headerHeight }]}
         pointerEvents="none"
       >
         <BlurView
@@ -416,12 +188,12 @@ export default function SettingsScreen() {
         />
         <LinearGradient
           colors={[
-            `rgba(${bgRgb}, 0.85)`,
-            `rgba(${bgRgb}, 0.75)`,
-            `rgba(${bgRgb}, 0.6)`,
-            `rgba(${bgRgb}, 0.35)`,
-            `rgba(${bgRgb}, 0.1)`,
-            `rgba(${bgRgb}, 0)`,
+            hexToRgba(colors.bg, 0.85),
+            hexToRgba(colors.bg, 0.75),
+            hexToRgba(colors.bg, 0.6),
+            hexToRgba(colors.bg, 0.35),
+            hexToRgba(colors.bg, 0.1),
+            hexToRgba(colors.bg, 0),
           ]}
           locations={[0, 0.2, 0.4, 0.6, 0.8, 1]}
           style={[
@@ -433,319 +205,89 @@ export default function SettingsScreen() {
           ]}
         />
         <View style={[styles.headerInner, { paddingTop: insets.top }]}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>
+          <Text
+            style={[styles.headerTitle, { color: colors.text }]}
+            accessibilityRole="header"
+          >
             {t("settings.title")}
           </Text>
         </View>
       </View>
 
-      {/* Theme modal */}
-      <GlassModal
-        visible={themeModalOpen}
-        onClose={() => setThemeModalOpen(false)}
+      <SettingsModal
+        visible={openModal === "theme"}
+        title={t("settings.theme")}
+        closeLabel="done"
+        onClose={closeModal}
       >
-        <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>
-            {t("settings.theme")}
-          </Text>
-          <Pressable onPress={() => setThemeModalOpen(false)} hitSlop={12}>
-            <Text style={[styles.modalDone, { color: colors.accent }]}>
-              {t("common.done")}
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.themeList}>
-          {THEME_OPTIONS.map(({ value, icon }) => {
-            const isSelected = preference === value;
+        <ScrollView contentContainerStyle={styles.options}>
+          {THEMES.map((value) => {
             const preview = value !== "system" ? THEME_COLORS[value] : null;
             return (
-              <Pressable
+              <SettingsOption
                 key={value}
-                style={({ pressed }) => [
-                  styles.themeOption,
-                  isSelected && { backgroundColor: colors.badgeBg },
-                  pressed && { backgroundColor: colors.statusOptionBg },
-                ]}
+                icon={THEME_ICONS[value]}
+                label={t(`themes.${value}`)}
+                selected={preference === value}
                 onPress={() => {
                   setPreference(value);
-                  setThemeModalOpen(false);
+                  closeModal();
                 }}
               >
-                <Ionicons
-                  name={icon as any}
-                  size={20}
-                  color={isSelected ? colors.accent : colors.textTertiary}
-                />
-                <Text
-                  style={[
-                    styles.themeOptionText,
-                    { color: colors.textSecondary },
-                    isSelected && { fontWeight: "600", color: colors.text },
-                  ]}
-                >
-                  {t(`themes.${value}`, { defaultValue: value })}
-                </Text>
                 {preview && (
                   <View style={styles.themePreview}>
-                    <View
-                      style={[
-                        styles.previewDot,
-                        { backgroundColor: preview.bg },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.previewDot,
-                        { backgroundColor: preview.accent },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.previewDot,
-                        { backgroundColor: preview.card },
-                      ]}
-                    />
+                    {[preview.bg, preview.accent, preview.card].map((c, i) => (
+                      <View
+                        key={i}
+                        style={[styles.previewDot, { backgroundColor: c }]}
+                      />
+                    ))}
                   </View>
                 )}
-                {isSelected && (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={22}
-                    color={colors.accent}
-                  />
-                )}
-              </Pressable>
+              </SettingsOption>
             );
           })}
-        </View>
-      </GlassModal>
+        </ScrollView>
+      </SettingsModal>
 
-      {/* Language modal */}
-      <GlassModal
-        visible={langModalOpen}
-        onClose={() => setLangModalOpen(false)}
+      <SettingsModal
+        visible={openModal === "language"}
+        title={t("settings.language")}
+        closeLabel="done"
+        onClose={closeModal}
       >
-        <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>
-            {t("settings.language")}
-          </Text>
-          <Pressable onPress={() => setLangModalOpen(false)} hitSlop={12}>
-            <Text style={[styles.modalDone, { color: colors.accent }]}>
-              {t("common.done")}
-            </Text>
-          </Pressable>
+        <View style={styles.options}>
+          {LANGUAGES.map((lang) => (
+            <SettingsOption
+              key={lang.code}
+              emoji={lang.flag}
+              label={lang.label}
+              selected={i18n.language === lang.code}
+              onPress={() => {
+                changeLanguage(lang.code).catch(showError);
+                closeModal();
+              }}
+            />
+          ))}
         </View>
-        <View style={styles.themeList}>
-          {LANGUAGES.map((lang) => {
-            const isSelected = i18n.language === lang.code;
-            return (
-              <Pressable
-                key={lang.code}
-                style={({ pressed }) => [
-                  styles.themeOption,
-                  isSelected && { backgroundColor: colors.badgeBg },
-                  pressed && { backgroundColor: colors.statusOptionBg },
-                ]}
-                onPress={async () => {
-                  await changeLanguage(lang.code);
-                  setLangModalOpen(false);
-                }}
-              >
-                <Text style={styles.langFlag}>{lang.flag}</Text>
-                <Text
-                  style={[
-                    styles.themeOptionText,
-                    { color: colors.textSecondary },
-                    isSelected && { fontWeight: "600", color: colors.text },
-                  ]}
-                >
-                  {lang.label}
-                </Text>
-                {isSelected && (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={22}
-                    color={colors.accent}
-                  />
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-      </GlassModal>
+      </SettingsModal>
 
-      {/* Delete account modal */}
-      <GlassModal
-        visible={deleteModalOpen}
-        onClose={() => {
-          setDeleteModalOpen(false);
-          setDeletePassword("");
-        }}
-      >
-        <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.destructive }]}>
-            {t("settings.deleteAccount")}
-          </Text>
-          <Pressable
-            onPress={() => {
-              setDeleteModalOpen(false);
-              setDeletePassword("");
-            }}
-            hitSlop={12}
-          >
-            <Text style={[styles.modalDone, { color: colors.accent }]}>
-              {t("common.cancel")}
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.deleteModalContent}>
-          <Text style={[styles.deleteWarning, { color: colors.textSecondary }]}>
-            {t("settings.deleteWarning")}
-          </Text>
-          <TextInput
-            style={[
-              styles.deleteInput,
-              {
-                backgroundColor: colors.inputBg,
-                color: colors.text,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder={t("settings.passwordLabel")}
-            placeholderTextColor={colors.textTertiary}
-            value={deletePassword}
-            onChangeText={setDeletePassword}
-            secureTextEntry
-            autoComplete="password"
-          />
-          <Pressable
-            style={[
-              styles.deleteBtn,
-              {
-                backgroundColor: colors.destructive,
-                opacity: deleteLoading ? 0.7 : 1,
-              },
-            ]}
-            onPress={handleDeleteAccount}
-            disabled={deleteLoading}
-          >
-            <Text style={styles.deleteBtnText}>
-              {deleteLoading
-                ? t("settings.deleting")
-                : t("settings.deleteForever")}
-            </Text>
-          </Pressable>
-        </View>
-      </GlassModal>
-
-      {/* Change password modal */}
-      <GlassModal
-        visible={pwModalOpen}
-        onClose={() => {
-          setPwModalOpen(false);
-          setCurrentPw("");
-          setNewPw("");
-          setConfirmPw("");
-        }}
-      >
-        <View style={styles.modalHeader}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>
-            {t("settings.changePassword")}
-          </Text>
-          <Pressable
-            onPress={() => {
-              setPwModalOpen(false);
-              setCurrentPw("");
-              setNewPw("");
-              setConfirmPw("");
-            }}
-            hitSlop={12}
-          >
-            <Text style={[styles.modalDone, { color: colors.accent }]}>
-              {t("common.cancel")}
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.deleteModalContent}>
-          <TextInput
-            style={[
-              styles.deleteInput,
-              {
-                backgroundColor: colors.inputBg,
-                color: colors.text,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder={t("settings.currentPassword")}
-            placeholderTextColor={colors.textTertiary}
-            value={currentPw}
-            onChangeText={setCurrentPw}
-            secureTextEntry
-            autoComplete="password"
-          />
-          <TextInput
-            style={[
-              styles.deleteInput,
-              {
-                backgroundColor: colors.inputBg,
-                color: colors.text,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder={t("settings.newPassword")}
-            placeholderTextColor={colors.textTertiary}
-            value={newPw}
-            onChangeText={setNewPw}
-            secureTextEntry
-            autoComplete="new-password"
-          />
-          <TextInput
-            style={[
-              styles.deleteInput,
-              {
-                backgroundColor: colors.inputBg,
-                color: colors.text,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder={t("settings.confirmNewPassword")}
-            placeholderTextColor={colors.textTertiary}
-            value={confirmPw}
-            onChangeText={setConfirmPw}
-            secureTextEntry
-            autoComplete="new-password"
-          />
-          <Pressable
-            style={[
-              styles.deleteBtn,
-              { backgroundColor: colors.accent, opacity: pwLoading ? 0.7 : 1 },
-            ]}
-            onPress={handleChangePassword}
-            disabled={pwLoading}
-          >
-            <Text style={styles.deleteBtnText}>
-              {pwLoading
-                ? t("settings.changing")
-                : t("settings.changePassword")}
-            </Text>
-          </Pressable>
-        </View>
-      </GlassModal>
+      <ChangePasswordModal
+        visible={openModal === "password"}
+        onClose={closeModal}
+      />
+      <DeleteAccountModal
+        visible={openModal === "delete"}
+        onClose={closeModal}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { flex: 1 },
+  root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 120 },
-  header: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
+  header: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
   headerInner: {
     flex: 1,
     justifyContent: "flex-end",
@@ -753,60 +295,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerTitle: { fontSize: 24, fontWeight: "700" },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginTop: 24,
-    marginBottom: 10,
-  },
-  card: {
-    borderRadius: 20,
-    overflow: "hidden",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  menuRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-  },
-  menuIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 14,
-  },
-  menuLabel: { flex: 1, fontSize: 17, fontWeight: "600" },
-  menuHint: { fontSize: 13, marginTop: 1 },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 70 },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e8ece8",
-  },
-  modalTitle: { fontSize: 18, fontWeight: "700" },
-  modalDone: { fontSize: 16, fontWeight: "600" },
-  themeList: { padding: 12 },
-  themeOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    gap: 12,
-  },
-  themeOptionText: { flex: 1, fontSize: 16 },
+  options: { padding: 12 },
   themePreview: { flexDirection: "row", gap: 4, marginRight: 4 },
   previewDot: {
     width: 14,
@@ -815,21 +304,4 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(128,128,128,0.3)",
   },
-  langFlag: { fontSize: 22 },
-  deleteModalContent: { padding: 20, gap: 14 },
-  deleteWarning: { fontSize: 15, lineHeight: 21 },
-  deleteInput: {
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    fontSize: 16,
-  },
-  deleteBtn: {
-    height: 48,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });

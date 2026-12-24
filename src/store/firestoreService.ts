@@ -12,17 +12,23 @@ import {
   writeBatch,
   onSnapshot,
   type Unsubscribe,
+  getDocsFromServer,
+  arrayUnion,
+  arrayRemove,
+  FieldPath,
+  type Query,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import type {
-  AppData,
-  ToothRecord,
-  ToothEvent,
-  GlobalProcedure,
-  CustomStatus,
-} from "../types";
-import { ALL_TOOTH_IDS } from "../types";
-import type { ToothId } from "../types";
+import type { AppData } from "../types";
+import {
+  fromSnakeAppData,
+  getDefaultData,
+  toSnakeAppData,
+  type RawDoc,
+} from "./serialization";
+import type { FieldWrite, WritePlan } from "./dataWrites";
 
 export type AccessRole = "owner" | "editor" | "viewer";
 
@@ -46,156 +52,47 @@ export interface ProfileWithRole extends ProfileMeta {
   role: AccessRole;
 }
 
-// --------------- Snake_case converters ---------------
-
-function toSnakeEvent(e: ToothEvent): Record<string, any> {
-  const out: Record<string, any> = { id: e.id, date: e.date };
-  if (e.statusAfter !== undefined) out.status_after = e.statusAfter;
-  if (e.changedBy !== undefined) out.changed_by = e.changedBy;
-  if (e.changedByEmail !== undefined) out.changed_by_email = e.changedByEmail;
-  if (e.title !== undefined) out.title = e.title;
-  if (e.notes !== undefined) out.notes = e.notes;
-  if (e.imageUri !== undefined) out.image_uri = e.imageUri;
-  if (e.category !== undefined) out.category = e.category;
-  return out;
+/** Offline, reads are answered from an in-memory cache that starts out empty */
+export class OfflineError extends Error {
+  /** Same code as Firestore's own connection errors */
+  readonly code = "unavailable";
+  constructor() {
+    super("No connection to the server");
+    this.name = "OfflineError";
+  }
 }
 
-function fromSnakeEvent(raw: any): ToothEvent {
-  const e: ToothEvent = { id: raw.id, date: raw.date };
-  if (raw.status_after ?? raw.statusAfter)
-    e.statusAfter = raw.status_after ?? raw.statusAfter;
-  if (raw.changed_by ?? raw.changedBy)
-    e.changedBy = raw.changed_by ?? raw.changedBy;
-  if (raw.changed_by_email ?? raw.changedByEmail)
-    e.changedByEmail = raw.changed_by_email ?? raw.changedByEmail;
-  if (raw.title) e.title = raw.title;
-  if (raw.notes) e.notes = raw.notes;
-  if (raw.image_uri ?? raw.imageUri) e.imageUri = raw.image_uri ?? raw.imageUri;
-  if (raw.category) e.category = raw.category;
-  return e;
+export function isAccessLost(e: unknown): boolean {
+  const code = (e as { code?: string } | null)?.code;
+  return code === "permission-denied" || code === "not-found";
 }
 
-function toSnakeTooth(r: ToothRecord): Record<string, any> {
-  const out: Record<string, any> = {
-    tooth_id: r.toothId,
-    events: r.events.map(toSnakeEvent),
-  };
-  if (r.lastUpdated !== undefined) out.last_updated = r.lastUpdated;
-  return out;
-}
+/** Shorter than settleOrDefer's timeout: such an operation fails, it is not deferred */
+const SERVER_READ_TIMEOUT_MS = 8000;
 
 /**
- * Reads a tooth record from Firestore.
- * Supports both the new `events` format and the legacy `changes` + `status_history` format,
- * merging old data into a unified events list on the fly.
+ * Reads a query from the server only. Use it wherever the result decides what gets
+ * granted, revoked or deleted: getDocs answers from the cache when offline, possibly
+ * with nothing, and "no such access" would then look like a successful change.
  */
-function fromSnakeTooth(raw: any): ToothRecord {
-  const toothId: ToothId = raw.tooth_id ?? raw.toothId;
-
-  // New format
-  if (Array.isArray(raw.events)) {
-    return {
-      toothId,
-      lastUpdated: raw.last_updated ?? raw.lastUpdated,
-      events: raw.events.map(fromSnakeEvent),
-    };
-  }
-
-  // Legacy migration: merge status_history + changes → events
-  const events: ToothEvent[] = [];
-
-  const statusHistory: any[] = raw.status_history ?? raw.statusHistory ?? [];
-  for (const s of statusHistory) {
-    events.push({
-      id: s.id,
-      date: s.date,
-      statusAfter: s.status,
-      changedBy: s.changed_by ?? s.changedBy,
-      changedByEmail: s.changed_by_email ?? s.changedByEmail ?? "",
-    });
-  }
-
-  const changes: any[] = raw.changes ?? [];
-  for (const c of changes) {
-    events.push({
-      id: c.id,
-      date: c.date,
-      title: c.title,
-      notes: c.notes,
-      imageUri: c.image_uri ?? c.imageUri,
-      category: c.status, // old field name was "status", now "category"
-    });
-  }
-
-  events.sort((a, b) => b.date.localeCompare(a.date));
-
-  return {
-    toothId,
-    lastUpdated: raw.last_updated ?? raw.lastUpdated,
-    events,
-  };
-}
-
-function toSnakeAppData(data: AppData): Record<string, any> {
-  const teeth: Record<string, any> = {};
-  for (const [id, rec] of Object.entries(data.teeth)) {
-    teeth[id] = toSnakeTooth(rec);
-  }
-  return {
-    teeth,
-    global_procedures: data.globalProcedures,
-    custom_statuses: data.customStatuses,
-    custom_tooth_categories: data.customToothCategories,
-    custom_global_categories: data.customGlobalCategories,
-  };
-}
-
-function fromSnakeAppData(raw: any): AppData {
-  const defaults = getDefaultData();
-  const rawTeeth = raw.teeth ?? {};
-  const teeth: Record<ToothId, ToothRecord> = { ...defaults.teeth };
-
-  for (const [id, rec] of Object.entries(rawTeeth)) {
-    teeth[id] = fromSnakeTooth(rec);
-  }
-
-  ALL_TOOTH_IDS.forEach((id) => {
-    if (!teeth[id]) teeth[id] = defaultToothRecord(id);
-    if (!Array.isArray(teeth[id].events)) teeth[id].events = [];
+async function getServerDocs(q: Query): Promise<QuerySnapshot> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new OfflineError()),
+      SERVER_READ_TIMEOUT_MS,
+    );
   });
-
-  return {
-    teeth,
-    globalProcedures: raw.global_procedures ?? raw.globalProcedures ?? [],
-    customStatuses: raw.custom_statuses ?? raw.customStatuses ?? [],
-    customToothCategories:
-      raw.custom_tooth_categories ?? raw.customToothCategories ?? [],
-    customGlobalCategories:
-      raw.custom_global_categories ?? raw.customGlobalCategories ?? [],
-  };
-}
-
-// --------------- Helpers ---------------
-
-function defaultToothRecord(toothId: ToothId): ToothRecord {
-  return { toothId, events: [] };
-}
-
-function getDefaultData(): AppData {
-  const teeth: Record<ToothId, ToothRecord> = {};
-  ALL_TOOTH_IDS.forEach((id) => {
-    teeth[id] = defaultToothRecord(id);
-  });
-  return {
-    teeth,
-    globalProcedures: [],
-    customStatuses: [],
-    customToothCategories: [],
-    customGlobalCategories: [],
-  };
+  try {
+    return await Promise.race([getDocsFromServer(q), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // --------------- Users ---------------
+
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export async function createUserDoc(
   uid: string,
@@ -203,13 +100,17 @@ export async function createUserDoc(
   displayName?: string,
 ): Promise<void> {
   const ref = doc(db, "users", uid);
+  const normalizedEmail = normalizeEmail(email);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     await setDoc(ref, {
-      email,
+      email: normalizedEmail,
       display_name: displayName ?? "",
       created_at: serverTimestamp(),
     });
+  } else if (normalizedEmail && snap.data().email !== normalizedEmail) {
+    // Stored before emails were normalized, so findUserByEmail could not match it
+    await setDoc(ref, { email: normalizedEmail }, { merge: true });
   }
 }
 
@@ -223,9 +124,9 @@ export async function findUserByEmail(
 ): Promise<{ uid: string; email: string; displayName: string } | null> {
   const q = query(
     collection(db, "users"),
-    where("email", "==", email.toLowerCase().trim()),
+    where("email", "==", normalizeEmail(email)),
   );
-  const snap = await getDocs(q);
+  const snap = await getServerDocs(q);
   if (snap.empty) return null;
   const d = snap.docs[0];
   const data = d.data();
@@ -238,14 +139,19 @@ export async function findUserByEmail(
 
 // --------------- Profiles ---------------
 
+export function newProfileId(): string {
+  return doc(collection(db, "profiles")).id;
+}
+
+/** Creates the profile, its data and the owner's access in one atomic write */
 export async function createProfile(
   name: string,
   ownerUid: string,
+  data: AppData = getDefaultData(),
+  profileId: string = newProfileId(),
 ): Promise<string> {
   const batch = writeBatch(db);
-
-  const profileRef = doc(collection(db, "profiles"));
-  const profileId = profileRef.id;
+  const profileRef = doc(db, "profiles", profileId);
 
   batch.set(profileRef, {
     name,
@@ -254,7 +160,7 @@ export async function createProfile(
   });
 
   const dataRef = doc(db, "profiles", profileId, "data", "main");
-  batch.set(dataRef, toSnakeAppData(getDefaultData()));
+  batch.set(dataRef, toSnakeAppData(data));
 
   const accessRef = doc(collection(db, "profile_access"));
   batch.set(accessRef, {
@@ -272,26 +178,33 @@ export async function createProfile(
 export async function getUserProfiles(uid: string): Promise<ProfileWithRole[]> {
   const q = query(collection(db, "profile_access"), where("uid", "==", uid));
   const snap = await getDocs(q);
+  // Not the same as "has no profiles": callers would create a default one
+  if (snap.empty && snap.metadata.fromCache) throw new OfflineError();
 
-  const results: ProfileWithRole[] = [];
-
-  for (const accessDoc of snap.docs) {
-    const access = accessDoc.data();
-    const pid = access.profile_id ?? access.profileId;
-    const profileSnap = await getDoc(doc(db, "profiles", pid));
-    if (profileSnap.exists()) {
-      const profile = profileSnap.data();
-      results.push({
-        id: pid,
-        name: profile.name,
-        ownerUid: profile.owner_uid ?? profile.ownerUid,
-        createdAt: profile.created_at ?? profile.createdAt,
-        role: access.role,
-      });
-    }
-  }
-
-  return results;
+  const profiles = await Promise.all(
+    snap.docs.map(async (accessDoc): Promise<ProfileWithRole | null> => {
+      const access = accessDoc.data();
+      const pid = access.profile_id ?? access.profileId;
+      try {
+        const profileSnap = await getDoc(doc(db, "profiles", pid));
+        if (!profileSnap.exists()) return null;
+        const profile = profileSnap.data();
+        return {
+          id: pid,
+          name: profile.name,
+          ownerUid: profile.owner_uid ?? profile.ownerUid,
+          createdAt: profile.created_at ?? profile.createdAt,
+          role: access.role,
+        };
+      } catch (e) {
+        // One inaccessible profile must not hide the others; a network error must,
+        // or the user would silently be moved to another profile
+        if (isAccessLost(e)) return null;
+        throw e;
+      }
+    }),
+  );
+  return profiles.filter((p) => p !== null);
 }
 
 export async function updateProfileName(
@@ -302,60 +215,111 @@ export async function updateProfileName(
 }
 
 export async function deleteProfile(profileId: string): Promise<void> {
-  const batch = writeBatch(db);
-
-  batch.delete(doc(db, "profiles", profileId, "data", "main"));
-  batch.delete(doc(db, "profiles", profileId));
-
   const q = query(
     collection(db, "profile_access"),
     where("profile_id", "==", profileId),
   );
-  const snap = await getDocs(q);
-  snap.docs.forEach((d) => batch.delete(d.ref));
+  // From the server: a partial cached list would leave access entries behind
+  const access = await getServerDocs(q);
 
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "profiles", profileId, "data", "main"));
+  batch.delete(doc(db, "profiles", profileId));
+  access.docs.forEach((d) => batch.delete(d.ref));
   await batch.commit();
 }
 
 // --------------- Profile Data ---------------
 
+const dataDoc = (profileId: string) =>
+  doc(db, "profiles", profileId, "data", "main");
+
 export async function getProfileData(profileId: string): Promise<AppData> {
-  const snap = await getDoc(doc(db, "profiles", profileId, "data", "main"));
+  const snap = await getDoc(dataDoc(profileId));
   if (!snap.exists()) return getDefaultData();
   return fromSnakeAppData(snap.data());
 }
 
-export async function saveProfileData(
+/** Creates the data document of a profile that has none */
+export async function createProfileData(
   profileId: string,
   data: AppData,
 ): Promise<void> {
-  await setDoc(
-    doc(db, "profiles", profileId, "data", "main"),
-    toSnakeAppData(data),
-  );
+  await setDoc(dataDoc(profileId), toSnakeAppData(data), { merge: true });
+}
+
+function fieldValue({ op, value }: FieldWrite) {
+  if (op === "union") return arrayUnion(...value);
+  if (op === "remove") return arrayRemove(...value);
+  return value;
+}
+
+/** Applies field-level updates atomically. Works offline (queued by Firestore). */
+export async function updateProfileData(
+  profileId: string,
+  plan: WritePlan,
+): Promise<void> {
+  const batch = writeBatch(db);
+  for (const [first, ...rest] of plan) {
+    batch.update(
+      dataDoc(profileId),
+      new FieldPath(...first.path),
+      fieldValue(first),
+      ...rest.flatMap((w) => [new FieldPath(...w.path), fieldValue(w)]),
+    );
+  }
+  await batch.commit();
 }
 
 // --------------- Real-time Listeners ---------------
 
+/** `raw` is null when the document does not exist on the server */
 export function subscribeToProfileData(
   profileId: string,
-  callback: (data: AppData) => void,
+  callback: (data: AppData, raw: RawDoc | null) => void,
+  onError: (e: Error) => void,
 ): Unsubscribe {
-  return onSnapshot(doc(db, "profiles", profileId, "data", "main"), (snap) => {
-    if (snap.exists()) {
-      callback(fromSnakeAppData(snap.data()));
-    }
-  });
+  let last: string | undefined;
+  return onSnapshot(
+    dataDoc(profileId),
+    // Needed to learn that a document missing from the cache is missing on the server
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.exists() && snap.metadata.fromCache) {
+        onError(new OfflineError());
+        last = undefined;
+        return;
+      }
+      const raw = snap.data() ?? null;
+      const key = JSON.stringify(raw);
+      if (key === last) return; // only metadata changed
+      last = key;
+      callback(raw ? fromSnakeAppData(raw) : getDefaultData(), raw);
+    },
+    onError,
+  );
 }
 
 export function subscribeToProfileAccess(
   uid: string,
-  callback: () => void,
+  callback: (access: { profileId: string; role: AccessRole }[]) => void,
+  onError: (e: Error) => void,
 ): Unsubscribe {
   const q = query(collection(db, "profile_access"), where("uid", "==", uid));
-  return onSnapshot(q, () => {
-    callback();
-  });
+  return onSnapshot(
+    q,
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (snap.metadata.fromCache) return;
+      callback(
+        snap.docs.map((d) => ({
+          profileId: d.data().profile_id ?? d.data().profileId,
+          role: d.data().role,
+        })),
+      );
+    },
+    onError,
+  );
 }
 
 // --------------- Access Management ---------------
@@ -371,7 +335,7 @@ export async function grantAccess(
     where("profile_id", "==", profileId),
     where("uid", "==", targetUid),
   );
-  const existing = await getDocs(q);
+  const existing = await getServerDocs(q);
 
   if (!existing.empty) {
     const ref = existing.docs[0].ref;
@@ -400,7 +364,7 @@ export async function revokeAccess(
     where("profile_id", "==", profileId),
     where("uid", "==", targetUid),
   );
-  const snap = await getDocs(q);
+  const snap = await getServerDocs(q);
   const batch = writeBatch(db);
   snap.docs.forEach((d) => batch.delete(d.ref));
   await batch.commit();
@@ -413,7 +377,7 @@ export async function getProfileMembers(
     collection(db, "profile_access"),
     where("profile_id", "==", profileId),
   );
-  const snap = await getDocs(q);
+  const snap = await getServerDocs(q);
   return snap.docs.map((d) => {
     const raw = d.data();
     return {
@@ -429,16 +393,35 @@ export async function getProfileMembers(
 
 // --------------- Delete All User Data ---------------
 
+/**
+ * Deletes owned profiles and leaves shared ones. The user document goes last and only
+ * if everything else succeeded, so a failed attempt can simply be repeated.
+ */
 export async function deleteAllUserData(uid: string): Promise<void> {
-  const profiles = await getUserProfiles(uid);
+  const q = query(collection(db, "profile_access"), where("uid", "==", uid));
+  const access = await getServerDocs(q);
 
-  for (const profile of profiles) {
-    if (profile.ownerUid === uid) {
-      await deleteProfile(profile.id);
-    } else {
-      await revokeAccess(profile.id, uid);
-    }
-  }
+  const results = await Promise.allSettled(
+    access.docs.map((d) => removeOwnAccess(d, uid)),
+  );
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
 
   await deleteDoc(doc(db, "users", uid));
+}
+
+async function removeOwnAccess(
+  access: QueryDocumentSnapshot,
+  uid: string,
+): Promise<void> {
+  const pid = access.data().profile_id ?? access.data().profileId;
+  let ownerUid: string | undefined;
+  try {
+    const profile = (await getDoc(doc(db, "profiles", pid))).data();
+    ownerUid = profile?.owner_uid ?? profile?.ownerUid;
+  } catch (e) {
+    if (!isAccessLost(e)) throw e;
+  }
+  if (ownerUid === uid) await deleteProfile(pid);
+  else await deleteDoc(access.ref);
 }

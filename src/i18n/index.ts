@@ -17,7 +17,7 @@ export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 const STORAGE_KEY = "@toothly_language";
 
-export async function getSavedLanguage(): Promise<string | null> {
+async function getSavedLanguage(): Promise<string | null> {
   try {
     return await AsyncStorage.getItem(STORAGE_KEY);
   } catch {
@@ -25,22 +25,37 @@ export async function getSavedLanguage(): Promise<string | null> {
   }
 }
 
-export async function saveLanguage(code: string): Promise<void> {
+async function saveLanguage(code: string): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, code);
+}
+
+const isSupported = (code: string | null | undefined): code is LanguageCode =>
+  LANGUAGES.some((l) => l.code === code);
+
+/** The first of the user's preferred languages the app speaks */
+function getDeviceLanguage(): LanguageCode {
+  try {
+    for (const { languageCode } of Localization.getLocales()) {
+      if (isSupported(languageCode)) return languageCode;
+    }
+  } catch (e) {
+    console.warn("Device language is unknown:", e);
+  }
+  return "en";
 }
 
 export async function initI18n(): Promise<void> {
   const saved = await getSavedLanguage();
-  const deviceLocale = Localization.getLocales()[0]?.languageCode ?? "uk";
-  const fallback = deviceLocale === "uk" ? "uk" : deviceLocale === "la" ? "la" : "en";
-  const lng = saved ?? fallback;
 
   await i18n.use(initReactI18next).init({
-    resources: { uk: { translation: uk }, en: { translation: en }, la: { translation: la } },
-    lng,
-    fallbackLng: "uk",
+    resources: {
+      uk: { translation: uk },
+      en: { translation: en },
+      la: { translation: la },
+    },
+    lng: isSupported(saved) ? saved : getDeviceLanguage(),
+    fallbackLng: "en",
     interpolation: { escapeValue: false },
-    compatibilityJSON: "v4",
   });
 }
 

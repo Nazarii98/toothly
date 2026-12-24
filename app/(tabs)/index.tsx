@@ -5,549 +5,503 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { View, Text, StyleSheet, PanResponder, Pressable } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Ionicons } from "@expo/vector-icons";
-import { useAppTheme } from "../../src/theme";
-import { StatusPickerModal } from "../../src/components/StatusPickerModal";
-import { useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useDataSync } from "../../src/DataSyncProvider";
-import { DentalChart } from "../../src/components/DentalChart";
-import { loadData, setToothStatus } from "../../src/store/teethStore";
-import { useAuth } from "../../src/AuthProvider";
 import {
-  getProfiles,
-  getCurrentProfileId,
-  getCurrentProfileRole,
-} from "../../src/store/profileStore";
-import { buildStatusMaps, STATUS_LABELS } from "../../src/types";
-import type {
-  ToothId,
-  ToothStatus,
-  StatusMaps,
-  ToothRecord,
-} from "../../src/types";
-import { Host, Button, HStack, Spacer } from "@expo/ui/swift-ui";
+  AccessibilityInfo,
+  Alert,
+  BackHandler,
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+} from "react-native";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useAppTheme } from "../../src/theme";
+import { useAuth } from "../../src/AuthProvider";
+import { DentalChart } from "../../src/components/DentalChart";
+import { ChartTopBar } from "../../src/components/ChartTopBar";
+import { ChartHint, useChartHintHeight } from "../../src/components/ChartHint";
+import { ChartLegend, LEGEND_HEIGHT } from "../../src/components/ChartLegend";
+import { LazyDentalChart3D } from "../../src/components/LazyDentalChart3D";
+import {
+  ChartHistoryPanel,
+  useHistoryPanelHeight,
+} from "../../src/components/ChartHistoryPanel";
+import {
+  buildChartHistory,
+  findDayIndex,
+  getDayChanges,
+  getStatusesAt,
+} from "../../src/chartHistory";
+import { ToothCard } from "../../src/components/ToothCard";
+import { useChartPreferences } from "../../src/hooks/useChartPreferences";
+import { useProfileData } from "../../src/hooks/useProfileData";
+import { useStatusUndo } from "../../src/hooks/useStatusUndo";
+import { setCurrentProfileId } from "../../src/store/profileStore";
+import { authErrorMessage } from "../../src/utils/authErrors";
+import { formatLongDate } from "../../src/utils/recordForm";
+import type { ToothId, ToothStatus } from "../../src/types";
 
-const THUMB_SIZE = 22;
-const HINT_DISMISSED_KEY = "@teeth_manager_chart_hint_dismissed";
+const MIN_CHART_HEIGHT = 360;
+/** On a small phone, so that the tooth card fits without scrolling. */
+const MIN_CHART_HEIGHT_SMALL = 280;
+const CONTENT_TOP = 8;
+/** Longer than iOS takes to add the tab bar to the insets after the start. */
+const INSETS_SETTLE_MS = 120;
+const SLOT_MARGIN = 8;
+const SIDE_PANEL_MIN_WIDTH = 700;
 
-function HistorySlider({
-  index,
-  total,
-  onChange,
-  label,
-  colors,
-}: {
-  index: number;
-  total: number;
-  onChange: (i: number) => void;
-  label: string;
-  colors: any;
-}) {
-  const trackWidth = useRef(0);
-  const [trackW, setTrackW] = useState(0);
-  const indexRef = useRef(index);
-  const totalRef = useRef(total);
-  const startIndex = useRef(index);
+const HIDDEN_FROM_SCREEN_READERS = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+} as const;
 
-  indexRef.current = index;
-  totalRef.current = total;
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        startIndex.current = indexRef.current;
-      },
-      onPanResponderMove: (_, { dx }) => {
-        const t = totalRef.current;
-        const usable = trackWidth.current - THUMB_SIZE;
-        if (usable <= 0 || t <= 1) return;
-        const newI = Math.max(
-          0,
-          Math.min(
-            t - 1,
-            Math.round(startIndex.current + (dx / usable) * (t - 1)),
-          ),
-        );
-        onChange(newI);
-      },
-    }),
-  ).current;
-
-  const position = total > 1 ? index / (total - 1) : 1;
-  const thumbLeft = position * Math.max(0, trackW - THUMB_SIZE);
-
-  const canPrev = index > 0;
-  const canNext = index < total - 1;
-
+export default function ChartScreen() {
+  // Measured inside the tab, so the insets include the native tab bar.
   return (
-    <View style={sliderStyles.container}>
-      <Text style={[sliderStyles.label, { color: colors.text }]}>{label}</Text>
-      <View style={sliderStyles.row}>
-        <Pressable
-          onPress={() => canPrev && onChange(index - 1)}
-          hitSlop={10}
-          style={sliderStyles.navBtn}
-        >
-          <Ionicons
-            name="chevron-back"
-            size={20}
-            color={canPrev ? colors.accent : colors.border}
-          />
-        </Pressable>
-
-        <View
-          style={[sliderStyles.track, { backgroundColor: colors.border }]}
-          onLayout={(e) => {
-            trackWidth.current = e.nativeEvent.layout.width;
-            setTrackW(e.nativeEvent.layout.width);
-          }}
-          {...panResponder.panHandlers}
-        >
-          <View
-            style={[
-              sliderStyles.fill,
-              { width: `${position * 100}%`, backgroundColor: colors.accent },
-            ]}
-          />
-          {trackW > 0 &&
-            Array.from({ length: total - 1 }, (_, i) => {
-              const tickPos = total > 1 ? i / (total - 1) : 0;
-              return (
-                <View
-                  key={i}
-                  style={[
-                    sliderStyles.tick,
-                    { left: tickPos * trackW - 1, backgroundColor: colors.bg },
-                  ]}
-                />
-              );
-            })}
-          <View
-            style={[
-              sliderStyles.thumb,
-              {
-                left: thumbLeft,
-                backgroundColor: colors.white,
-                borderColor: colors.accent,
-              },
-            ]}
-          />
-        </View>
-
-        <Pressable
-          onPress={() => canNext && onChange(index + 1)}
-          hitSlop={10}
-          style={sliderStyles.navBtn}
-        >
-          <Ionicons
-            name="chevron-forward"
-            size={20}
-            color={canNext ? colors.accent : colors.border}
-          />
-        </Pressable>
-      </View>
-    </View>
+    <SafeAreaProvider>
+      <ChartContent />
+    </SafeAreaProvider>
   );
 }
 
-export default function ChartScreen() {
+function ChartContent() {
   const { t, i18n } = useTranslation();
   const { colors } = useAppTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [teethStatuses, setTeethStatuses] = useState<
-    Record<ToothId, ToothStatus | undefined>
-  >({});
-  const [teethData, setTeethData] = useState<Record<ToothId, ToothRecord>>({});
-  const [snapshotDates, setSnapshotDates] = useState<number[]>([]);
-  const [statusMaps, setStatusMaps] = useState<StatusMaps>(buildStatusMaps());
-  const [showStatuses, setShowStatuses] = useState(true);
-  const [popupTooth, setPopupTooth] = useState<ToothId | null>(null);
-  const [profileName, setProfileName] = useState("");
-  const [role, setRole] = useState<string>("owner");
-  const [sliderIndex, setSliderIndex] = useState(-1);
-  const [showHint, setShowHint] = useState(false);
-
-  const { dataRevision } = useDataSync();
+  const window = useWindowDimensions();
   const { user } = useAuth();
-  const canEdit = role !== "viewer";
+  const {
+    data,
+    canEdit,
+    profiles,
+    profileId,
+    profileName,
+    statusMaps,
+    error,
+    reload,
+  } = useProfileData();
+
+  // Both are tied to their profile, so that another one never flashes with
+  // them before the reset below.
+  const [selection, setSelection] = useState<{
+    profileId: string | null;
+    toothId: ToothId;
+  } | null>(null);
+  // Day being viewed in history mode.
+  const [viewed, setViewed] = useState<{
+    profileId: string | null;
+    day: number;
+  } | null>(null);
+  const { view, changeView, leaveBroken3D, showHint, dismissHint } =
+    useChartPreferences();
+  // Scrolling would take vertical drags away from the 3D model.
+  const [turning3D, setTurning3D] = useState(false);
+  useEffect(() => setTurning3D(false), [view]);
+  const [scrollHeight, setScrollHeight] = useState(0);
+  const [chartArea, setChartArea] = useState({ width: 0, height: 0 });
+  const panelHeight = useHistoryPanelHeight();
+  // The first insets come without the native tab bar; showing the chart then
+  // would make it shrink a moment later.
+  const [insetsSettled, setInsetsSettled] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(HINT_DISMISSED_KEY).then((val) => {
-      if (val !== "true") setShowHint(true);
-    });
-  }, []);
+    if (insetsSettled) return;
+    const timer = setTimeout(() => setInsetsSettled(true), INSETS_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [insetsSettled, insets.top, insets.bottom]);
 
-  const dismissHint = useCallback(() => {
-    setShowHint(false);
-    AsyncStorage.setItem(HINT_DISMISSED_KEY, "true");
-  }, []);
+  useEffect(() => {
+    setViewed(null);
+    setSelection(null);
+  }, [profileId]);
 
-  const refresh = useCallback(async () => {
-    const [data, profiles, currentId, r] = await Promise.all([
-      loadData(),
-      getProfiles(),
-      getCurrentProfileId(),
-      getCurrentProfileRole(),
-    ]);
-    const map: Record<ToothId, ToothStatus | undefined> = {};
-    Object.values(data.teeth).forEach((rec) => {
-      const status = rec.events
-        .filter((e) => !!e.statusAfter)
-        .sort((a, b) => b.date.localeCompare(a.date))[0]?.statusAfter;
-      if (status) map[rec.toothId] = status;
-    });
-    setTeethStatuses(map);
-    setTeethData(data.teeth as Record<ToothId, ToothRecord>);
-    const localizedStatusLabels = Object.fromEntries(
-      Object.keys(STATUS_LABELS).map((k) => [
-        k,
-        t(`statusLabels.${k}`, { defaultValue: STATUS_LABELS[k] }),
-      ]),
-    );
-    setStatusMaps(buildStatusMaps(data.customStatuses, localizedStatusLabels));
-    const current = profiles.find((p) => p.id === currentId);
-    setProfileName(current?.name ?? "");
-    setRole(r);
-    const dates: number[] = [];
-    Object.values(data.teeth).forEach((rec) => {
-      rec.events
-        .filter((e) => !!e.statusAfter)
-        .forEach((e) => dates.push(new Date(e.date).getTime()));
-    });
-    dates.sort((a, b) => a - b);
-    const unique = [...new Set(dates)];
-    setSnapshotDates((prevDates) => {
-      setSliderIndex((prev) => {
-        const last = Math.max(0, unique.length - 1);
-        if (prev === -1) return last;
-        if (unique.length > prevDates.length) return last;
-        return Math.min(prev, last);
-      });
-      return unique;
-    });
-  }, [t]);
+  const teeth = data?.teeth;
+  const history = useMemo(() => buildChartHistory(teeth ?? {}), [teeth]);
+  const { days } = history;
 
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh]),
+  // With a single day left there is no history to browse.
+  const dayIndex =
+    viewed && viewed.profileId === profileId && days.length > 1
+      ? findDayIndex(days, viewed.day)
+      : null;
+  const viewedDay = dayIndex === null ? null : days[dayIndex];
+  const isPast = viewedDay !== null;
+
+  const currentStatuses = useMemo(
+    () => getStatusesAt(history, null),
+    [history],
+  );
+  const displayStatuses = useMemo(
+    () =>
+      viewedDay === null ? currentStatuses : getStatusesAt(history, viewedDay),
+    [history, viewedDay, currentStatuses],
+  );
+  const usedStatuses = useMemo(
+    () => [...new Set(Object.values(displayStatuses))] as ToothStatus[],
+    [displayStatuses],
   );
 
-  useEffect(() => {
-    if (dataRevision > 0) refresh();
-  }, [dataRevision]);
+  // Stable while the day is the same, so its arrows play their nudge once.
+  const markedTeeth = useMemo(
+    () =>
+      viewedDay === null
+        ? undefined
+        : getDayChanges(history, viewedDay).flatMap((change) => change.teeth),
+    [history, viewedDay],
+  );
 
-  useEffect(() => {
-    refresh();
-  }, [i18n.language]);
+  const hasData = data !== null;
+  const selectedTooth =
+    hasData && selection?.profileId === profileId ? selection.toothId : null;
+  const selectTooth = useCallback(
+    (toothId: ToothId | null) =>
+      setSelection((current) =>
+        !hasData || toothId === null || toothId === current?.toothId
+          ? null
+          : { profileId, toothId },
+      ),
+    [profileId, hasData],
+  );
+  const { changeStatus, undoableTooth, undo, forget } = useStatusUndo(
+    profileId,
+    teeth,
+    user,
+  );
 
-  const handleToothPress = (toothId: ToothId) => {
-    if (!canEdit) return;
-    setPopupTooth(toothId);
-  };
+  const changeDay = (index: number | null) =>
+    setViewed(index === null ? null : { profileId, day: days[index] });
 
-  const handleToothLongPress = (toothId: ToothId) => {
-    router.push(`/tooth/${toothId}`);
-  };
+  // Android's back button closes the card, then history, and only then the app.
+  const isToothOpen = selectedTooth !== null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!isToothOpen && !isPast) return;
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (isToothOpen) setSelection(null);
+          else setViewed(null);
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [isToothOpen, isPast]),
+  );
 
-  const handleStatusSelect = async (status: ToothStatus) => {
-    if (!popupTooth) return;
-    setPopupTooth(null);
-    await setToothStatus(
-      popupTooth,
-      status,
-      user?.uid ?? "",
-      user?.email ?? "",
+  const selectProfile = (id: string) => {
+    if (id === profileId) return;
+    setCurrentProfileId(id).catch((e: unknown) =>
+      Alert.alert(
+        t("common.error"),
+        authErrorMessage(e, t, "profiles.switchError"),
+      ),
     );
-    refresh();
   };
 
-  const hasHistory = snapshotDates.length > 0;
-  const total = snapshotDates.length;
+  const handleStatusSelect = (status: ToothStatus) => {
+    if (!selectedTooth || status === currentStatuses[selectedTooth]) return;
+    changeStatus(selectedTooth, status);
+    AccessibilityInfo.announceForAccessibility(
+      t("chart.statusSet", { status: statusMaps.labels[status] }),
+    );
+  };
 
-  const selectedDateMs =
-    hasHistory && sliderIndex >= 0 && sliderIndex < snapshotDates.length
-      ? snapshotDates[sliderIndex]
-      : null;
+  // A later record may set the status again, and an old undo would confuse.
+  const leaveTo = (href: Href) => {
+    forget();
+    router.push(href);
+  };
 
-  const displayStatuses = useMemo<
-    Record<ToothId, ToothStatus | undefined>
-  >(() => {
-    if (selectedDateMs === null) return teethStatuses;
-    const result: Record<ToothId, ToothStatus | undefined> = {};
-    Object.entries(teethData).forEach(([id, record]) => {
-      const entry = record.events
-        .filter((e) => !!e.statusAfter)
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .find((e) => new Date(e.date).getTime() <= selectedDateMs);
-      result[id as ToothId] = entry?.statusAfter as ToothStatus | undefined;
+  const hintHeight = useChartHintHeight();
+  // The card floats over whole cards only: the history slot together with the
+  // hint, or with the legend when the hint is gone.
+  const toothCardHeight = panelHeight + (showHint ? hintHeight : LEGEND_HEIGHT);
+
+  const isWide =
+    window.width > window.height && window.width >= SIDE_PANEL_MIN_WIDTH;
+  const heightAboveCard =
+    scrollHeight -
+    CONTENT_TOP -
+    SLOT_MARGIN -
+    toothCardHeight -
+    insets.bottom -
+    8;
+  // The same with and without the card, so that the chart does not jump.
+  const minChartHeight =
+    isWide || scrollHeight === 0
+      ? MIN_CHART_HEIGHT
+      : Math.min(
+          MIN_CHART_HEIGHT,
+          Math.max(MIN_CHART_HEIGHT_SMALL, heightAboveCard),
+        );
+
+  // With large text on a small screen the card may still open below the fold.
+  const scroller = useRef<ScrollView>(null);
+  const scrollOffset = useRef(0);
+  const historySlot = useRef<View>(null);
+  const visibleBottom = window.height - insets.bottom - 8;
+  useEffect(() => {
+    if (!isToothOpen) return;
+    historySlot.current?.measureInWindow((_x, y) => {
+      const hidden = y + toothCardHeight - visibleBottom;
+      if (hidden > 1) {
+        scroller.current?.scrollTo({ y: scrollOffset.current + hidden });
+      }
     });
-    return result;
-  }, [selectedDateMs, teethData, teethStatuses]);
+  }, [isToothOpen, toothCardHeight, visibleBottom]);
 
-  const sliderLabel = useMemo(() => {
-    const d = (hasHistory && sliderIndex >= 0 && sliderIndex < snapshotDates.length)
-      ? new Date(snapshotDates[sliderIndex])
-      : new Date();
-    return d.toLocaleDateString(i18n.language, {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  }, [sliderIndex, snapshotDates, hasHistory, i18n.language]);
+  const chartProps = {
+    maxWidth: chartArea.width,
+    maxHeight: chartArea.height,
+    teethStatuses: displayStatuses,
+    statusLabels: statusMaps.labels,
+    statusColors: statusMaps.colors,
+    statusBorderColors: statusMaps.borderColors,
+    markedTeeth,
+    selectedTooth,
+    onSelectTooth: selectTooth,
+  };
 
-  const usedStatuses = [
-    ...new Set(Object.values(displayStatuses).filter(Boolean)),
-  ] as ToothStatus[];
-
-  const scheme = colors.isDark ? "dark" : "light";
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <Host
-        colorScheme={scheme}
-        style={[styles.topBar, { top: insets.top + 8 }]}
-      >
-        <HStack alignment="center">
-          {profileName ? (
-            <Button
-              variant="glass"
-              systemImage="person.circle"
-              onPress={() => router.push("/profiles")}
-              color={colors.accent}
-              controlSize="large"
-            >
-              {profileName}
-            </Button>
-          ) : null}
-          <Spacer />
-          <Button
-            variant="glass"
-            systemImage={showStatuses ? "eye" : "eye.slash"}
-            onPress={() => setShowStatuses((v) => !v)}
-            color={showStatuses ? colors.accent : colors.textTertiary}
-            controlSize="large"
-          />
-        </HStack>
-      </Host>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.bg,
+          paddingTop: insets.top + 8,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
+      <ChartTopBar
+        profiles={profiles}
+        currentProfileId={profileId}
+        profileName={profileName}
+        view={view}
+        onSelectProfile={selectProfile}
+        onManageProfiles={() => router.push("/profiles")}
+        onChangeView={changeView}
+      />
 
-      <View style={styles.chartArea}>
-        <DentalChart
-          onToothPress={handleToothPress}
-          onToothLongPress={handleToothLongPress}
-          teethStatuses={showStatuses ? displayStatuses : {}}
-          statusColors={statusMaps.colors}
-          statusBorderColors={statusMaps.borderColors}
-        />
-      </View>
-
-      {hasHistory && (
-        <View style={{ opacity: showStatuses ? 1 : 0 }}>
-          <HistorySlider
-            index={sliderIndex}
-            total={total}
-            onChange={setSliderIndex}
-            label={sliderLabel}
-            colors={colors}
-          />
-        </View>
-      )}
-
-      {showHint && canEdit && (
-        <View
-          style={[
-            styles.hintCard,
-            { backgroundColor: colors.card, shadowColor: colors.shadow },
+      {/* The hint takes space, so the chart is laid out once that is known. */}
+      {showHint !== null && (
+        <ScrollView
+          ref={scroller}
+          onLayout={(e) => setScrollHeight(e.nativeEvent.layout.height)}
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            scrollOffset.current = e.nativeEvent.contentOffset.y;
+          }}
+          style={[styles.scroll, !insetsSettled && styles.hidden]}
+          scrollEnabled={!turning3D}
+          contentContainerStyle={[
+            styles.content,
+            isWide && styles.contentWide,
+            { paddingBottom: insets.bottom + 8 },
           ]}
+          contentInsetAdjustmentBehavior="never"
+          alwaysBounceVertical={false}
+          showsVerticalScrollIndicator={false}
         >
-          <View style={styles.hintRows}>
-            <View style={styles.hintRow}>
-              <Ionicons name="hand-left-outline" size={15} color={colors.accent} />
-              <Text style={[styles.hintText, { color: colors.textSecondary }]}>
-                {t("chart.hintTap")}
-              </Text>
-            </View>
-            <View style={styles.hintRow}>
-              <Ionicons name="finger-print-outline" size={15} color={colors.accent} />
-              <Text style={[styles.hintText, { color: colors.textSecondary }]}>
-                {t("chart.hintLongPress")}
-              </Text>
+          <View
+            style={[styles.chartArea, { minHeight: minChartHeight }]}
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              setChartArea((prev) =>
+                prev.width === width && prev.height === height
+                  ? prev
+                  : { width, height },
+              );
+            }}
+          >
+            {/* Out of the flow, so the chart never stretches the area it is
+              measured from. */}
+            <Pressable
+              style={styles.chartCenter}
+              onPress={() => selectTooth(null)}
+              accessible={false}
+            >
+              {view === "3d" ? (
+                chartArea.width > 0 && (
+                  <LazyDentalChart3D
+                    {...chartProps}
+                    onError={leaveBroken3D}
+                    onInteractionChange={setTurning3D}
+                  />
+                )
+              ) : (
+                <DentalChart {...chartProps} />
+              )}
+            </Pressable>
+          </View>
+
+          <View style={isWide ? styles.sidePanel : undefined}>
+            <View>
+              {/* Everything below the chart keeps its height whatever the profile
+              contains, otherwise the chart would resize as data arrives. */}
+              <View
+                ref={historySlot}
+                style={[
+                  styles.historySlot,
+                  { height: panelHeight },
+                  isToothOpen && styles.hidden,
+                ]}
+                {...(isToothOpen && HIDDEN_FROM_SCREEN_READERS)}
+              >
+                {error && !data && (
+                  <View
+                    style={[styles.errorCard, { backgroundColor: colors.card }]}
+                  >
+                    <Text style={[styles.errorText, { color: colors.text }]}>
+                      {t("chart.loadError")}
+                    </Text>
+                    <Pressable
+                      onPress={() => reload().catch(() => {})}
+                      hitSlop={12}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[styles.actionText, { color: colors.accent }]}
+                      >
+                        {t("chart.retry")}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                {days.length > 0 && (
+                  <ChartHistoryPanel
+                    history={history}
+                    statusLabels={statusMaps.labels}
+                    statusColors={statusMaps.borderColors}
+                    dayIndex={dayIndex}
+                    onChangeDay={changeDay}
+                  />
+                )}
+
+                {data && days.length === 0 && (
+                  <Text
+                    style={[styles.noHistory, { color: colors.textSecondary }]}
+                  >
+                    {t("chart.noHistory")}
+                  </Text>
+                )}
+              </View>
+
+              {showHint && (
+                <View
+                  style={(!data || isToothOpen) && styles.hidden}
+                  {...(isToothOpen && HIDDEN_FROM_SCREEN_READERS)}
+                >
+                  <ChartHint
+                    text={t(
+                      canEdit && !isPast ? "chart.hint" : "chart.hintViewer",
+                    )}
+                    onDismiss={dismissHint}
+                  />
+                </View>
+              )}
+
+              <View
+                style={isToothOpen && !showHint && styles.hidden}
+                {...(isToothOpen && !showHint && HIDDEN_FROM_SCREEN_READERS)}
+              >
+                <ChartLegend statuses={usedStatuses} maps={statusMaps} />
+              </View>
+
+              {selectedTooth !== null && (
+                <View style={styles.toothCard}>
+                  <ToothCard
+                    toothId={selectedTooth}
+                    height={toothCardHeight}
+                    status={displayStatuses[selectedTooth]}
+                    statusMaps={statusMaps}
+                    recordCount={teeth?.[selectedTooth]?.events.length ?? 0}
+                    pastDate={
+                      viewedDay === null
+                        ? null
+                        : formatLongDate(new Date(viewedDay), i18n.language, t)
+                    }
+                    canEdit={canEdit}
+                    canUndo={
+                      canEdit && !isPast && undoableTooth === selectedTooth
+                    }
+                    onChangeStatus={handleStatusSelect}
+                    onUndo={undo}
+                    onManageStatuses={() => leaveTo("/statuses")}
+                    onOpenRecords={() => leaveTo(`/tooth/${selectedTooth}`)}
+                    onAddRecord={() =>
+                      leaveTo(`/add-record?toothId=${selectedTooth}`)
+                    }
+                    onClose={() => setSelection(null)}
+                  />
+                </View>
+              )}
             </View>
           </View>
-          <Pressable onPress={dismissHint} hitSlop={10} style={styles.hintClose}>
-            <Ionicons name="close" size={16} color={colors.textTertiary} />
-          </Pressable>
-        </View>
+        </ScrollView>
       )}
-
-      <View
-        style={[styles.legend, { marginBottom: insets.bottom, marginTop: 4 }]}
-      >
-        {showStatuses && usedStatuses.length > 0
-          ? usedStatuses.map((s) => (
-              <View key={s} style={styles.legendItem}>
-                <View
-                  style={[
-                    styles.legendDot,
-                    { backgroundColor: statusMaps.borderColors[s] ?? "#999" },
-                  ]}
-                />
-                <Text
-                  style={[styles.legendText, { color: colors.textSecondary }]}
-                >
-                  {statusMaps.labels[s] ?? s}
-                </Text>
-              </View>
-            ))
-          : null}
-      </View>
-
-      <StatusPickerModal
-        visible={popupTooth !== null}
-        onClose={() => setPopupTooth(null)}
-        title={
-          popupTooth
-            ? `${t("tooth.title", { id: popupTooth })} — ${t(`toothNames.${popupTooth[1]}`, { defaultValue: "" })}`
-            : ""
-        }
-        selected={popupTooth ? teethStatuses[popupTooth] : undefined}
-        maps={statusMaps}
-        onSelect={handleStatusSelect}
-        onManage={() => {
-          router.push("/statuses");
-          setPopupTooth(null);
-        }}
-        manageLabel={t("tooth.manageStatuses")}
-        showEmpty={false}
-      />
     </View>
   );
 }
 
-const sliderStyles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    gap: 8,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  navBtn: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: "600",
-    textAlign: "center",
-    letterSpacing: 0.3,
-  },
-  track: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    overflow: "visible",
-  },
-  tick: {
-    position: "absolute",
-    width: 2,
-    height: 8,
-    top: -2,
-    borderRadius: 1,
-  },
-  fill: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 2,
-  },
-  thumb: {
-    position: "absolute",
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: THUMB_SIZE / 2,
-    top: -(THUMB_SIZE / 2 - 2),
-    borderWidth: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-});
-
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", paddingTop: 40 },
-  chartArea: { alignItems: "center" },
-  topBar: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    zIndex: 10,
-    height: 36,
-  },
-  legend: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  container: { flex: 1 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1, paddingTop: CONTENT_TOP },
+  contentWide: { flexDirection: "row" },
+  chartArea: { flex: 1 },
+  chartCenter: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
     justifyContent: "center",
+  },
+  sidePanel: {
+    width: 320,
+    justifyContent: "center",
+  },
+  historySlot: {
+    marginTop: SLOT_MARGIN,
+    justifyContent: "center",
+  },
+  // Over the slot below the chart, never over the teeth.
+  toothCard: {
+    position: "absolute",
+    top: SLOT_MARGIN,
+    left: 0,
+    right: 0,
+  },
+  noHistory: {
+    fontSize: 13,
+    textAlign: "center",
     paddingHorizontal: 16,
-    height: 36,
-    gap: 8,
   },
-  legendItem: {
+  hidden: {
+    opacity: 0,
+  },
+  actionText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  errorCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  legendText: {
-    fontSize: 12,
-  },
-  hintCard: {
-    flexDirection: "row",
-    alignItems: "center",
+    gap: 12,
     marginHorizontal: 16,
-    marginBottom: 8,
+    padding: 14,
     borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
-    gap: 8,
   },
-  hintRows: {
+  errorText: {
     flex: 1,
-    gap: 6,
-  },
-  hintRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  hintText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  hintClose: {
-    padding: 2,
+    fontSize: 14,
   },
 });

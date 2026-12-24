@@ -1,14 +1,26 @@
-import { Stack } from "expo-router";
+import { SplashScreen, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { StyleSheet, ActivityIndicator, View } from "react-native";
+import {
+  ActivityIndicator,
+  Appearance,
+  Platform,
+  StyleSheet,
+  View,
+} from "react-native";
 import { ThemeProvider, useAppTheme } from "../src/theme";
 import { AuthProvider, useAuth } from "../src/AuthProvider";
 import { DataSyncProvider } from "../src/DataSyncProvider";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import i18n, { initI18n } from "../src/i18n";
 import { useEffect, useState } from "react";
+
+// Kept until the first themed screen can be drawn, instead of showing a blank one
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/** After this the spinner is shown instead of the splash screen */
+const MAX_SPLASH_MS = 2000;
 
 function hexToRgb(hex: string): string {
   const h = hex.replace("#", "");
@@ -60,9 +72,26 @@ const modalScreenOptions = (colors: any) => ({
 });
 
 function RootStack() {
-  const { colors } = useAppTheme();
+  const { colors, preference } = useAppTheme();
   const { user, loading } = useAuth();
   const { t } = useTranslation();
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => SplashScreen.hideAsync().catch(() => {}),
+      loading ? MAX_SPLASH_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  // Alerts, date pickers and the keyboard follow the theme chosen in the app
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    Appearance.setColorScheme(
+      preference === "system" ? null : colors.isDark ? "dark" : "light",
+    );
+  }, [preference, colors.isDark]);
+
   const headerOptions = {
     headerTransparent: true,
     headerTintColor: colors.text,
@@ -90,7 +119,7 @@ function RootStack() {
 
   return (
     <>
-      <StatusBar style={colors.isDark ? "light" : "auto"} />
+      <StatusBar style={colors.isDark ? "light" : "dark"} />
       <Stack screenOptions={headerOptions}>
         <Stack.Screen
           name="(tabs)"
@@ -171,7 +200,10 @@ export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
 
   useEffect(() => {
-    initI18n().then(() => setI18nReady(true));
+    // Even untranslated the app is more useful than a blank screen
+    initI18n()
+      .catch((e) => console.warn("Localization failed:", e))
+      .finally(() => setI18nReady(true));
   }, []);
 
   if (!i18nReady) return null;
