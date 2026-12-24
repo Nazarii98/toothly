@@ -1,3 +1,20 @@
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+index 89a9580..0fef81a 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
+@@ -222,6 +222,12 @@ class ScreenStackHeaderConfig(
+             return
+         }
+ 
++        // PATCH: a screen that is being closed has left its stack, but may still get
++        // new header options. canNavigateBack() below would crash the app then.
++        if (stack == null) {
++            return
++        }
++
+         if (toolbar.parent == null) {
+             screenFragment?.setToolbar(toolbar)
+         }
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
 index 229dc58..c874af8 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
