@@ -39,6 +39,7 @@ import {
   SettingsSection,
 } from "../../src/components/settings/SettingsSection";
 import { BirthDateSheet } from "../../src/components/profiles/BirthDateSheet";
+import { DoctorPdfSheet } from "../../src/components/profiles/DoctorPdfSheet";
 import { ExportProfileModal } from "../../src/components/profiles/ExportProfileModal";
 import { ProfileAvatar } from "../../src/components/profiles/ProfileAvatar";
 import { ProfileMembers } from "../../src/components/profiles/ProfileMembers";
@@ -71,7 +72,7 @@ export default function ProfileScreen() {
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [openSheet, setOpenSheet] = useState<
-    "rename" | "birthDate" | "export" | null
+    "rename" | "birthDate" | "pdf" | "export" | null
   >(null);
   const afterSheet = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -317,6 +318,11 @@ export default function ProfileScreen() {
                 />
               )}
               <SettingsRow
+                icon="document-text-outline"
+                label={t("profiles.pdfTitle")}
+                onPress={() => setOpenSheet("pdf")}
+              />
+              <SettingsRow
                 icon="share-outline"
                 label={t("profiles.exportTitle")}
                 onPress={() => setOpenSheet("export")}
@@ -366,6 +372,10 @@ export default function ProfileScreen() {
         initial={profile.birthDate ?? null}
         hasMilkTeeth={!!profile.child}
         onSubmit={handleBirthDate}
+      />
+      <DoctorPdfSheet
+        profile={openSheet === "pdf" ? profile : null}
+        onClose={() => setOpenSheet(null)}
       />
       <ExportProfileModal
         profile={openSheet === "export" ? profile : null}

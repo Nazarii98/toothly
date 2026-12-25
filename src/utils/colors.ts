@@ -13,6 +13,15 @@ function parseHex(hex: string): number[] {
   return [0, 2, 4].map((i) => parseInt(long.slice(i, i + 2), 16));
 }
 
+/** The colour seen when `top` with this opacity lies on `base`. */
+export function mixColors(top: string, base: string, opacity: number): string {
+  const over = parseHex(top);
+  const mixed = parseHex(base).map((v, i) =>
+    Math.round(v + (over[i] - v) * opacity),
+  );
+  return `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 function luminance(hex: string): number {
   const [r, g, b] = parseHex(hex).map((value) => {
     const v = value / 255;
@@ -36,11 +45,7 @@ export function outlineColor(
   { card, text }: ColorTokens,
 ): string {
   if (!(contrast(color, card) < MIN_SHAPE_CONTRAST)) return color;
-  const target = parseHex(text);
-  const mixed = parseHex(color).map((v, i) =>
-    Math.round(v + (target[i] - v) * 0.35),
-  );
-  return `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  return mixColors(text, color, 0.35);
 }
 
 /** White or black, for a mark on top of any colour. */

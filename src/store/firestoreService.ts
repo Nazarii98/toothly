@@ -14,6 +14,7 @@ import {
   writeBatch,
   onSnapshot,
   type Unsubscribe,
+  getDocFromServer,
   getDocsFromServer,
   arrayUnion,
   arrayRemove,
@@ -72,6 +73,9 @@ export class OfflineError extends Error {
     this.name = "OfflineError";
   }
 }
+
+export const isOffline = (e: unknown): boolean =>
+  (e as { code?: string } | null)?.code === "unavailable";
 
 export function isAccessLost(e: unknown): boolean {
   const code = (e as { code?: string } | null)?.code;
@@ -271,6 +275,13 @@ export async function getProfileData(profileId: string): Promise<AppData> {
   const snap = await getDoc(dataDoc(profileId));
   if (!snap.exists()) return getDefaultData();
   return fromSnakeAppData(snap.data());
+}
+
+/** The stored document as the server has it; null when there is none */
+export async function getServerDocument(
+  profileId: string,
+): Promise<RawDoc | null> {
+  return (await getDocFromServer(dataDoc(profileId))).data() ?? null;
 }
 
 /** Creates the data document of a profile that has none */

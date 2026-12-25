@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../../src/theme";
 import type { ThemePreference } from "../../src/store/themeStore";
 import { useProfileData } from "../../src/hooks/useProfileData";
+import { hasUnsavedChanges } from "../../src/store/teethStore";
 import { useAuth } from "../../src/AuthProvider";
 import { LANGUAGES, changeLanguage } from "../../src/i18n";
 import { LINKS, openLink } from "../../src/utils/links";
@@ -57,7 +58,10 @@ export default function SettingsScreen() {
   const showError = () => Alert.alert(t("common.error"), t("errors.unknown"));
 
   const handleSignOut = () => {
-    Alert.alert(t("settings.signOutTitle"), t("settings.signOutMessage"), [
+    const message = hasUnsavedChanges()
+      ? "settings.signOutUnsaved"
+      : "settings.signOutMessage";
+    Alert.alert(t("settings.signOutTitle"), t(message), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("settings.signOut"),

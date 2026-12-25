@@ -69,8 +69,8 @@ export function toothEventChange(
   toothId: ToothId,
   eventId: string,
   update: (current: ToothEvent | undefined) => ToothEvent | null | undefined,
+  lastUpdated = new Date().toISOString(),
 ): Change {
-  const lastUpdated = new Date().toISOString();
   const find = (data: AppData) =>
     data.teeth[toothId]?.events.find((e) => e.id === eventId);
   return {
@@ -197,4 +197,70 @@ export function procedureChange(
     (list, item) => newestFirst([...list, item]),
     update,
   );
+}
+
+// --------------- Changes that can be stored ---------------
+
+type Fields<T> = { [K in keyof T]?: T[K] | null };
+
+type Action<T> =
+  | { type: "add"; item: T }
+  /** Null clears a field: JSON has no undefined */
+  | { type: "update"; fields: Fields<T> }
+  | { type: "delete" };
+
+/** A user action as plain data, so that it survives a restart of the app */
+export type ChangeRecord =
+  | {
+      kind: "event";
+      toothId: ToothId;
+      id: string;
+      at: string;
+      action: Action<ToothEvent>;
+    }
+  | { kind: "procedure"; id: string; action: Action<GlobalProcedure> };
+
+export function updateAction<T extends object>(
+  changes: Partial<T>,
+): Extract<Action<T>, { type: "update" }> {
+  return {
+    type: "update",
+    fields: Object.fromEntries(
+      Object.entries(changes).map(([key, value]) => [key, value ?? null]),
+    ) as Fields<T>,
+  };
+}
+
+function perform<T extends object>(action: Action<T>) {
+  return (current: T | undefined): T | null | undefined => {
+    if (action.type === "add") return action.item;
+    if (action.type === "delete") return null;
+    if (!current) return undefined;
+    const fields = Object.entries(action.fields).map(([key, value]) => [
+      key,
+      value ?? undefined,
+    ]);
+    return { ...current, ...Object.fromEntries(fields) };
+  };
+}
+
+export function changeOf(record: ChangeRecord): Change {
+  return record.kind === "event"
+    ? toothEventChange(
+        record.toothId,
+        record.id,
+        perform(record.action),
+        record.at,
+      )
+    : procedureChange(record.id, perform(record.action));
+}
+
+/** Whether an entry added earlier is there, i.e. the server got it after all */
+export function isAlreadyAdded(record: ChangeRecord, data: AppData): boolean {
+  if (record.action.type !== "add") return false;
+  const list =
+    record.kind === "event"
+      ? data.teeth[record.toothId]?.events
+      : data.globalProcedures;
+  return !!list?.some((item) => item.id === record.id);
 }

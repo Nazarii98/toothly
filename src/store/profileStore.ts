@@ -3,9 +3,11 @@ import { auth } from "../firebase";
 import i18n from "../i18n";
 import { childOf, type Birth, type ChildTeeth } from "../utils/dentition";
 import { whenMigrated } from "./accountSetup";
+import { readProfiles, writeProfiles } from "./offlineStore";
 import {
   createProfile as fsCreateProfile,
   getUserProfiles,
+  isOffline,
   updateProfileBirth as fsUpdateProfileBirth,
   updateProfileName,
   deleteProfile as fsDeleteProfile,
@@ -41,6 +43,8 @@ const listeners = new Set<() => void>();
 
 /** The list is shown while being refreshed, but the next getProfiles() refetches it */
 let stale = false;
+/** The list is the copy kept on the phone; the server has not been asked yet */
+let fromPhone = false;
 /** Changes whenever a request that is still running must not be stored any more */
 let version = 0;
 let loading: { version: number; promise: Promise<Profile[]> } | null = null;
@@ -49,6 +53,8 @@ let closingAccount = false;
 
 function setState(next: Partial<ProfilesSnapshot>): void {
   state = { ...state, ...next };
+  const uid = auth.currentUser?.uid;
+  if (next.profiles && uid) void writeProfiles(uid, next.profiles);
   listeners.forEach((l) => l());
 }
 
@@ -68,7 +74,7 @@ function getUid(): string {
 }
 
 export async function getProfiles(): Promise<Profile[]> {
-  if (state.profiles && !stale) return state.profiles;
+  if (state.profiles && !stale && !fromPhone) return state.profiles;
   if (loading?.version === version) return loading.promise;
 
   const request = { version, promise: fetchProfiles(getUid(), version) };
@@ -94,6 +100,7 @@ async function fetchProfiles(uid: string, at: number): Promise<Profile[]> {
     return auth.currentUser?.uid === uid ? getProfiles() : profiles;
   }
   stale = false;
+  fromPhone = false;
   setState({ profiles });
   return profiles;
 }
@@ -130,13 +137,34 @@ export function ensureCurrentProfileId(): Promise<string> {
   return request.promise;
 }
 
+/**
+ * The list for choosing the current profile. It must not wait for a connection,
+ * so the copy on the phone will do; DataSyncProvider refreshes it.
+ */
+async function getKnownProfiles(uid: string): Promise<Profile[]> {
+  if (!state.profiles) {
+    const copy = await readProfiles<Profile>(uid);
+    if (copy.length && !state.profiles && auth.currentUser?.uid === uid) {
+      fromPhone = true;
+      setState({ profiles: copy });
+    }
+  }
+  if (fromPhone && !stale && state.profiles) return state.profiles;
+  try {
+    return await getProfiles();
+  } catch (e) {
+    if (isOffline(e) && state.profiles) return state.profiles;
+    throw e;
+  }
+}
+
 async function resolveCurrentProfile(uid: string): Promise<string> {
   const migrationError = await whenMigrated(uid).then(
     () => null,
     (e: unknown) => ({ e }),
   );
   const saved = await getCurrentProfileId();
-  const profiles = await getProfiles();
+  const profiles = await getKnownProfiles(uid);
   if (auth.currentUser?.uid !== uid || closingAccount) {
     throw new Error("Account changed");
   }
@@ -253,6 +281,7 @@ export function invalidateProfileCache(): void {
 export function resetProfileStore(): void {
   version++;
   stale = false;
+  fromPhone = false;
   ensuring = null;
   closingAccount = false;
   setState({ profiles: null, currentId: null });

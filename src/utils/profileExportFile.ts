@@ -13,7 +13,11 @@ export function cleanUpExportFiles(): void {
   }
 }
 
-export function exportFileName(profileName: string, date: Date): string {
+export function exportFileName(
+  profileName: string,
+  date: Date,
+  extension = "json",
+): string {
   const safe = profileName
     .replace(/[\\/:*?"<>|%#\u0000-\u001f]/g, " ")
     .replace(/\s+/g, "-")
@@ -24,7 +28,7 @@ export function exportFileName(profileName: string, date: Date): string {
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
-  return ["Toothly", safe, day].filter(Boolean).join("-") + ".json";
+  return ["Toothly", safe, day].filter(Boolean).join("-") + `.${extension}`;
 }
 
 /**
@@ -59,6 +63,23 @@ export async function exportJsonFile(
   } finally {
     cleanUpExportFiles();
   }
+}
+
+/** Offers a PDF made by the system under a proper name: to send, save or print. */
+export async function sharePdf(uri: string, fileName: string): Promise<void> {
+  cleanUpExportFiles();
+  const dir = exportDir();
+  dir.create({ intermediates: true, idempotent: true });
+  const file = new File(uri);
+  file.move(new File(dir, fileName));
+  const { shareAsync } = await import("expo-sharing");
+  await shareAsync(file.uri, {
+    mimeType: "application/pdf",
+    UTI: "com.adobe.pdf",
+  });
+  // On Android the chosen app may still be reading it; the next visit to the
+  // profile page removes it.
+  if (Platform.OS === "ios") cleanUpExportFiles();
 }
 
 /** Reads a picked file and removes the cached copy made by the picker. */

@@ -14,7 +14,7 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
-import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
+import Svg, { Defs, Path } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { useToothLabels } from "../hooks/useToothLabels";
 import { useAppTheme } from "../theme";
@@ -41,7 +41,7 @@ import {
   type Jaw,
   type Placement,
 } from "./chart2d/geometry";
-import { ToothDrawing, type ToothKind } from "./chart2d/ToothDrawing";
+import { kindOf, StatusTint, ToothDrawing } from "./chart2d/ToothDrawing";
 import { ToothNumbers } from "./chart2d/ToothNumbers";
 import { useReduceMotion } from "./ChartHistoryMotion";
 import { NUMBER_SIZE } from "./chartNumbers";
@@ -77,9 +77,6 @@ type Props = {
   /** Reports the touched tooth, or null for the space between the teeth. */
   onSelectTooth: (toothId: ToothId | null) => void;
 };
-
-const kindOf = (status: ToothStatus | undefined): ToothKind =>
-  status === "extracted" ? "socket" : status === "crown" ? "metal" : "enamel";
 
 type JawProps = Pick<
   Props,
@@ -160,35 +157,14 @@ const JawDrawing = memo(function JawDrawing({
         viewBox={`0 ${top} ${CHART_WIDTH} ${tall}`}
       >
         <Defs>
-          {usedStatuses.map((status) => {
-            const solid = kindOf(status) === "metal";
-            return (
-              <RadialGradient
-                key={status}
-                id={tintIds.get(status)}
-                cx="0.5"
-                cy="0.48"
-                r="0.62"
-              >
-                {/* The enamel shows through towards the edge. */}
-                <Stop
-                  offset="0"
-                  stopColor={colorOf(status)}
-                  stopOpacity={solid ? 0.9 : 0.72}
-                />
-                <Stop
-                  offset="0.55"
-                  stopColor={colorOf(status)}
-                  stopOpacity={solid ? 0.85 : 0.5}
-                />
-                <Stop
-                  offset="1"
-                  stopColor={colorOf(status)}
-                  stopOpacity={solid ? 0.8 : 0.12}
-                />
-              </RadialGradient>
-            );
-          })}
+          {usedStatuses.map((status) => (
+            <StatusTint
+              key={status}
+              id={tintIds.get(status)}
+              color={colorOf(status)}
+              kind={kindOf(status)}
+            />
+          ))}
         </Defs>
         <ChartBackdrop jaw={model} />
         {others.map(drawTooth)}

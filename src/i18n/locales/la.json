@@ -199,7 +199,12 @@
     "teethCorrect": "Tange dentem ut corrigas.",
     "teethTouchHint": "Mutat: dens lacteus, locus vacuus aut dens permanens",
     "teethLocked": "De hoc dente acta iam sunt. In schemate eum muta.",
-    "teethError": "Dentes servari non potuerunt."
+    "teethError": "Dentes servari non potuerunt.",
+    "pdfTitle": "PDF pro medico",
+    "pdfHint": "Schema, status dentium et tota historia in uno documento. Notae in lingua, qua scriptae sunt, manent.",
+    "pdfLanguage": "Lingua documenti",
+    "pdfButton": "PDF creare",
+    "pdfError": "PDF creari non potuit."
   },
   "statuses": {
     "toothStatuses": "Status dentis",
@@ -216,6 +221,7 @@
     "deleteAccount": "Rationem delere",
     "signOutTitle": "Exire",
     "signOutMessage": "Certusne es exire velle?",
+    "signOutUnsaved": "Quaedam notae nondum in servo servatae sunt. In hoc telephono manebunt et servabuntur, cum iterum in hanc rationem intraveris. Exire vis?",
     "deleting": "Deletur...",
     "deleteForever": "Delere in perpetuum",
     "deleteWarning": "Ratio tua et omnes personae tuae cum datis in perpetuum delebuntur, etiam iis quibus accessum dedisti. Si data adhuc requiris, prius ea exporta. Tesseram ad confirmandum introi.",
@@ -367,5 +373,21 @@
     "3": "Caninus deciduus",
     "4": "Molaris deciduus primus",
     "5": "Molaris deciduus secundus"
+  },
+  "report": {
+    "title": "Dentes: status et historia",
+    "born": "Dies natalis",
+    "made": "Confectum",
+    "source": "Notas aegrotus ipse in applicatione Toothly scribit. Hoc non est iudicium medici. Numeri dentium secundum systema FDI.",
+    "now": "Status nunc",
+    "tooth": "Dens",
+    "state": "Status",
+    "since": "Dies notae",
+    "noStates": "Nullius dentis status notatus est.",
+    "history": "Historia",
+    "date": "Dies",
+    "record": "Nota",
+    "notes": "Annotationes",
+    "noRecords": "Nullae notae adhuc sunt."
   }
 }

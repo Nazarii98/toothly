@@ -1,10 +1,48 @@
 import React, { memo } from "react";
-import { G, Path } from "react-native-svg";
+import { G, Path, RadialGradient, Stop } from "react-native-svg";
+import type { ToothStatus } from "../../types";
+import { mixColors } from "../../utils/colors";
 import { isMilkTooth } from "../../utils/teeth";
 import type { ToothShape } from "./chartModel";
 
 /** Extracted teeth leave a socket and crowns shine, as in the 3D chart. */
 export type ToothKind = "enamel" | "metal" | "socket";
+
+export const kindOf = (status: ToothStatus | undefined): ToothKind =>
+  status === "extracted" ? "socket" : status === "crown" ? "metal" : "enamel";
+
+/** Middle tone of the enamel gradient. */
+const ENAMEL = "#f8efe0";
+
+/** Gradient of a state. The enamel shows through towards the edge. */
+export function StatusTint({
+  id,
+  color,
+  kind,
+  print,
+}: {
+  id: string | undefined;
+  color: string;
+  kind: ToothKind;
+  /** For a PDF: iOS draws see-through stops there as solid ones. */
+  print?: boolean;
+}) {
+  const [middle, half, edge] =
+    kind === "metal" ? [0.9, 0.85, 0.8] : [0.72, 0.5, 0.12];
+  const stop = (offset: string, opacity: number) =>
+    print ? (
+      <Stop offset={offset} stopColor={mixColors(color, ENAMEL, opacity)} />
+    ) : (
+      <Stop offset={offset} stopColor={color} stopOpacity={opacity} />
+    );
+  return (
+    <RadialGradient id={id} cx="0.5" cy="0.48" r="0.62">
+      {stop("0", middle)}
+      {stop("0.55", half)}
+      {stop("1", edge)}
+    </RadialGradient>
+  );
+}
 
 type Props = {
   shape: ToothShape;
@@ -13,6 +51,8 @@ type Props = {
   tintId?: string;
   tintColor?: string;
   pressed: boolean;
+  /** Without the gloss, whose see-through gradient iOS cannot put in a PDF. */
+  print?: boolean;
 };
 
 export const ToothDrawing = memo(function ToothDrawing({
@@ -21,6 +61,7 @@ export const ToothDrawing = memo(function ToothDrawing({
   tintId,
   tintColor,
   pressed,
+  print,
 }: Props) {
   if (empty) {
     // Still under the gum: a faint swelling.
@@ -81,7 +122,7 @@ export const ToothDrawing = memo(function ToothDrawing({
         />
         <Path d={grooves} fill="#5a3a28" fillOpacity={milk ? 0.36 : 0.42} />
       </G>
-      <Path d={outline} fill="url(#gloss)" />
+      {!print && <Path d={outline} fill="url(#gloss)" />}
       {!tintId && (
         <Path d={outline} fill="none" stroke="#b08468" strokeWidth={0.3} />
       )}

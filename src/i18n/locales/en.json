@@ -199,7 +199,12 @@
     "teethCorrect": "Touch a tooth to correct it.",
     "teethTouchHint": "Changes it: milk tooth, empty place or permanent tooth",
     "teethLocked": "This tooth already has records. Change it on the chart.",
-    "teethError": "Failed to save the teeth."
+    "teethError": "Failed to save the teeth.",
+    "pdfTitle": "PDF for the dentist",
+    "pdfHint": "The chart, the state of the teeth and the whole history in one file. Notes stay in the language they were written in.",
+    "pdfLanguage": "Language of the document",
+    "pdfButton": "Create PDF",
+    "pdfError": "The PDF could not be created."
   },
   "statuses": {
     "toothStatuses": "Tooth state",
@@ -216,6 +221,7 @@
     "deleteAccount": "Delete account",
     "signOutTitle": "Sign out",
     "signOutMessage": "Are you sure you want to sign out?",
+    "signOutUnsaved": "Some records have not reached the server yet. They stay on this phone and will be saved when you sign in to this account again. Sign out?",
     "deleting": "Deleting...",
     "deleteForever": "Delete forever",
     "deleteWarning": "Your account and all your profiles with their data will be permanently deleted, also for people you shared them with. Export the data first if you still need it. Enter your password to confirm.",
@@ -367,5 +373,21 @@
     "3": "Milk canine",
     "4": "First milk molar",
     "5": "Second milk molar"
+  },
+  "report": {
+    "title": "Teeth: state and history",
+    "born": "Date of birth",
+    "made": "Created",
+    "source": "Records are kept by the patient in the Toothly app. This is not a medical report. Tooth numbers follow the FDI system.",
+    "now": "Present state",
+    "tooth": "Tooth",
+    "state": "State",
+    "since": "Recorded",
+    "noStates": "No tooth has a recorded state.",
+    "history": "History",
+    "date": "Date",
+    "record": "Record",
+    "notes": "Notes",
+    "noRecords": "There are no records yet."
   }
 }

@@ -24,7 +24,12 @@ import {
   resetProfileStore,
   setClosingAccount,
 } from "./store/profileStore";
-import { resetDataStore, syncCurrentProfile } from "./store/teethStore";
+import {
+  forgetAccount,
+  forgetCopies,
+  resetDataStore,
+  syncCurrentProfile,
+} from "./store/teethStore";
 
 /** Nothing of one account may be visible to, or saved into, another */
 function resetAccountState(): void {
@@ -82,8 +87,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    const uid = user?.uid;
     await signOutUser();
-  }, []);
+    if (uid) await forgetCopies(uid);
+  }, [user]);
 
   const handleResetPassword = useCallback(async (email: string) => {
     await authResetPassword(email);
@@ -106,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await deleteAllUserData(u.uid);
         await authDeleteAccount();
+        await forgetAccount(u.uid);
       } catch (e) {
         // Still signed in: go on with whatever is left
         setClosingAccount(false);
