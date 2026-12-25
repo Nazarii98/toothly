@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { CategoryField } from "../src/components/CategoryField";
 import {
   DateRow,
-  DeleteButton,
   FormCard,
   RecordFormLayout,
   RecordPlaceholder,
@@ -139,17 +138,15 @@ function EditGlobalForm({
       <Stack.Screen
         options={{
           title: readOnly ? t("global.viewTitle") : t("global.editTitle"),
-          headerRight: canSave
-            ? () => (
-                <DeleteButton
-                  label={t("global.deleteProcedure")}
-                  onPress={handleDelete}
-                />
-              )
-            : undefined,
         }}
       />
-      <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
+      <RecordFormLayout
+        canSave={canSave}
+        onSave={save}
+        notice={notice}
+        deleteLabel={t("global.deleteProcedure")}
+        onDelete={canSave ? handleDelete : undefined}
+      >
         <CategoryField
           label={t("global.typeLabel")}
           value={type}

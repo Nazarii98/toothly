@@ -20,7 +20,6 @@ import { TextField } from "../src/components/TextField";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
 import { addGlobalProcedure, addToothEvent } from "../src/store/teethStore";
-import { ALL_TOOTH_IDS } from "../src/types";
 import type { ToothId } from "../src/types";
 import {
   firstParam,
@@ -30,6 +29,8 @@ import {
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
+import { statusMapsFor } from "../src/utils/childTeeth";
+import { isToothId, quadrantName, toothName } from "../src/utils/teeth";
 import { recordTypeFields, type RecordType } from "../src/utils/toothRecords";
 
 const DEFAULT_PROCEDURE = "checkup";
@@ -41,19 +42,18 @@ export default function AddRecordModal() {
     data,
     canEdit,
     profileId,
+    child,
     loading,
     error,
     reload,
-    statusMaps,
+    statusMaps: commonStatusMaps,
     toothCategoryMaps,
     globalCategoryMaps,
   } = useProfileData();
 
   const params = useLocalSearchParams<{ toothId?: string }>();
   const paramTooth = firstParam(params.toothId);
-  const lockedTooth: ToothId | null = ALL_TOOTH_IDS.includes(paramTooth)
-    ? paramTooth
-    : null;
+  const lockedTooth: ToothId | null = isToothId(paramTooth) ? paramTooth : null;
 
   // null = the whole oral cavity (a global procedure)
   const [target, setTarget] = useState<ToothId | null>(lockedTooth);
@@ -65,6 +65,10 @@ export default function AddRecordModal() {
   const [chosenType, setType] = useState<RecordType>();
   const [chosenProcedure, setProcedureType] = useState(DEFAULT_PROCEDURE);
 
+  const statusMaps =
+    target && data
+      ? statusMapsFor(target, commonStatusMaps, data.teeth, child)
+      : commonStatusMaps;
   const type = pickOfferedType(
     chosenType,
     undefined,
@@ -132,7 +136,7 @@ export default function AddRecordModal() {
   const targetLabel =
     target === null
       ? t("record.oralCavity")
-      : `${target} — ${t(`toothNames.${target[1]}`, { defaultValue: target[1] })} (${t(`quadrantLabels.${target[0]}`, { defaultValue: target[0] })})`;
+      : `${target} — ${toothName(target, t)} (${quadrantName(target, t)})`;
 
   const readOnly = !canSave;
 
@@ -221,6 +225,8 @@ export default function AddRecordModal() {
         visible={targetPickerOpen}
         onClose={() => setTargetPickerOpen(false)}
         selected={target}
+        teeth={data.teeth}
+        child={child}
         onSelect={(next) => {
           setTarget(next);
           setTargetPickerOpen(false);

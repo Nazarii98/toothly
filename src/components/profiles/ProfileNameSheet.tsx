@@ -6,6 +6,7 @@ import { useAppTheme } from "../../theme";
 import { Sheet } from "../Sheet";
 import { SheetButton } from "../SheetButton";
 import { TextField } from "../TextField";
+import { BirthDateRow } from "./BirthDateRow";
 
 type Props = {
   visible: boolean;
@@ -14,11 +15,14 @@ type Props = {
   hint?: string;
   submitLabel: string;
   initialName?: string;
+  /** Also asks for an optional date of birth. */
+  withBirthDate?: boolean;
   /**
-   * Called with a trimmed, non-empty and changed name. Resolves to whether the
-   * sheet may close; shows its own errors.
+   * Called with a trimmed, non-empty and changed name, and with the date of
+   * birth (YYYY-MM-DD) if there is one. Resolves to whether the sheet may
+   * close; shows its own errors.
    */
-  onSubmit: (name: string) => Promise<boolean>;
+  onSubmit: (name: string, birthDate: string | null) => Promise<boolean>;
   /** Another way to do the same, below the button. */
   footer?: React.ReactNode;
 };
@@ -31,12 +35,15 @@ export function ProfileNameSheet({
   hint,
   submitLabel,
   initialName = "",
+  withBirthDate = false,
   onSubmit,
   footer,
 }: Props) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const [name, setName] = useState(initialName);
+  const [birthDate, setBirthDate] = useState<string | null>(null);
+  const [openings, setOpenings] = useState(0);
   const [busy, run] = useBusy();
   const trimmed = name.trim();
 
@@ -44,13 +51,19 @@ export function ProfileNameSheet({
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) setName(initialName);
+    if (visible) {
+      setOpenings(openings + 1);
+      setName(initialName);
+      setBirthDate(null);
+    }
   }
 
   const submit = () =>
     run(async () => {
       if (!trimmed) return;
-      if (trimmed === initialName || (await onSubmit(trimmed))) onClose();
+      if (trimmed === initialName || (await onSubmit(trimmed, birthDate))) {
+        onClose();
+      }
     });
 
   return (
@@ -72,6 +85,21 @@ export function ProfileNameSheet({
           submitBehavior="submit"
           onSubmitEditing={submit}
         />
+        {withBirthDate && (
+          <View style={styles.birthDate}>
+            <BirthDateRow
+              // Closes the wheel left open the last time.
+              key={openings}
+              value={birthDate}
+              onChange={setBirthDate}
+              clearable
+              disabled={busy}
+            />
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
+              {t("profiles.birthDateHint")}
+            </Text>
+          </View>
+        )}
         <SheetButton
           label={submitLabel}
           busy={busy}
@@ -86,5 +114,7 @@ export function ProfileNameSheet({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, gap: 14 },
+  birthDate: { gap: 6 },
+  note: { fontSize: 13, lineHeight: 18, marginHorizontal: 4 },
   hint: { fontSize: 15, lineHeight: 21, marginHorizontal: 4 },
 });

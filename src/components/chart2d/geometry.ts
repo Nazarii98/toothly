@@ -1,17 +1,9 @@
 import type { ToothId } from "../../types";
-import {
-  CHART_HEIGHT,
-  CHART_WIDTH,
-  TOOTH_SHAPES,
-  type ToothShape,
-} from "./shapes";
+import type { ChartModel, Jaw, ToothShape } from "./chartModel";
+import { CHART_HEIGHT, CHART_WIDTH } from "./shapes";
 
-export {
-  CHART_HEIGHT,
-  CHART_WIDTH,
-  TOOTH_SHAPES,
-  type ToothShape,
-} from "./shapes";
+export { CHART_HEIGHT, CHART_WIDTH } from "./shapes";
+export { jawOf, type Jaw, type ToothShape } from "./chartModel";
 
 // Everything below is in units of the canvas.
 export const ARROW_LENGTH = 9.5;
@@ -24,11 +16,7 @@ const NUMBER_MARGIN = 2.8;
 /** Farthest from a crown or its number that a touch still counts as one on it. */
 const NEAR_TOOTH = 4;
 
-export type Jaw = "upper" | "lower";
 export type ChartView = "both" | Jaw;
-
-export const jawOf = (id: ToothId): Jaw =>
-  id[0] === "1" || id[0] === "2" ? "upper" : "lower";
 
 /** Height at which the canvas is divided between the jaws. */
 export const JAW_BORDER = 74.8;
@@ -116,14 +104,18 @@ export const numberScale = (unit: number) =>
 
 /** The front teeth are smaller than a finger, so a near miss counts too. */
 export function findTooth(
+  chart: ChartModel,
   x: number,
   y: number,
   view: ChartView,
 ): ToothId | null {
   let nearest: ToothId | null = null;
   let best = NEAR_TOOTH;
-  for (const tooth of TOOTH_SHAPES) {
-    if (view !== "both" && jawOf(tooth.id) !== view) continue;
+  const shown = [
+    ...(view === "lower" ? [] : chart.upper.teeth),
+    ...(view === "upper" ? [] : chart.lower.teeth),
+  ];
+  for (const tooth of shown) {
     const [cx, cy] = tooth.center;
     const [, , width, height] = tooth.box;
     const fromCenter = Math.hypot(x - cx, y - cy);

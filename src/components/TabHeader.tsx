@@ -1,30 +1,39 @@
 import React from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme } from "../theme";
 import { hexToRgba } from "../types";
 
-const BAR_HEIGHT = Platform.OS === "ios" ? 44 : 56;
+/** The same on every tab, so that the buttons in it keep their place. */
+export const TAB_HEADER_BAR_HEIGHT = 60;
 
 export function useTabHeaderHeight(): number {
-  return useSafeAreaInsets().top + BAR_HEIGHT;
+  return useSafeAreaInsets().top + TAB_HEADER_BAR_HEIGHT;
 }
 
+type Props = {
+  title: string;
+  /** At the other end of the bar. */
+  children?: React.ReactNode;
+};
+
 /** Title bar of a tab. Lies over the content; native tabs have none. */
-export function TabHeader({ title }: { title: string }) {
+export function TabHeader({ title, children }: Props) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const height = useTabHeaderHeight();
   return (
-    <View style={[styles.header, { height }]} pointerEvents="none">
+    <View style={[styles.header, { height }]} pointerEvents="box-none">
       <BlurView
+        pointerEvents="none"
         intensity={60}
         tint={colors.isDark ? "systemMaterialDark" : "systemMaterial"}
         style={StyleSheet.absoluteFill}
       />
       <LinearGradient
+        pointerEvents="none"
         colors={[
           hexToRgba(colors.bg, 0.85),
           hexToRgba(colors.bg, 0.75),
@@ -42,13 +51,19 @@ export function TabHeader({ title }: { title: string }) {
           },
         ]}
       />
-      <View style={[styles.inner, { paddingTop: insets.top }]}>
+      <View
+        style={[styles.inner, { paddingTop: insets.top }]}
+        pointerEvents="box-none"
+      >
         <Text
           style={[styles.title, { color: colors.text }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
           accessibilityRole="header"
         >
           {title}
         </Text>
+        {children}
       </View>
     </View>
   );
@@ -58,9 +73,11 @@ const styles = StyleSheet.create({
   header: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
   inner: {
     flex: 1,
-    justifyContent: "flex-end",
-    paddingBottom: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 16,
   },
-  title: { fontSize: 24, fontWeight: "700" },
+  title: { flexShrink: 1, fontSize: 24, fontWeight: "700" },
 });

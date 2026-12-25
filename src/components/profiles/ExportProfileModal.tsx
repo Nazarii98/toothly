@@ -12,7 +12,7 @@ import {
   exportFileName,
   exportJsonFile,
 } from "../../utils/profileExportFile";
-import { EXPORT_VERSION } from "../../utils/profileImport";
+import { exportVersion } from "../../utils/profileImport";
 import { Sheet } from "../Sheet";
 import { SheetButton } from "../SheetButton";
 import { PasswordInput } from "../PasswordInput";
@@ -51,11 +51,14 @@ export function ExportProfileModal({ profile, onClose }: Props) {
   }, [profile?.id]);
 
   const buildJson = async (target: Profile): Promise<string> => {
+    const data = await loadDataForProfile(target.id);
     const payload: ExportedProfile = {
-      version: EXPORT_VERSION,
+      version: exportVersion(data, target.child),
       profileName: target.name,
       exportedAt: new Date().toISOString(),
-      data: await loadDataForProfile(target.id),
+      data,
+      child: target.child,
+      birthDate: target.birthDate,
     };
     return secret
       ? JSON.stringify({

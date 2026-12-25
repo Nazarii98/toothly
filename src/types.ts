@@ -1,5 +1,8 @@
-// FDI World Dental Federation: перша цифра — квадрант (1–4), друга — зуб у квадранті (1–8)
-export type ToothId = string; // "11" | "12" | ... | "48"
+import type { ChildTeeth } from "./utils/dentition";
+
+// FDI World Dental Federation: перша цифра — квадрант (1–4), друга — зуб у квадранті (1–8);
+// молочні зуби мають квадранти 5–8 і номери 1–5
+export type ToothId = string; // "11" | "12" | ... | "48", "51" | ... | "85"
 
 export type ToothStatus = string;
 
@@ -72,6 +75,15 @@ export interface AppData {
  */
 export const HEALTHY_STATUS: ToothStatus = "healthy";
 
+/** A child's milk tooth fell out. */
+export const SHED_STATUS: ToothStatus = "shed";
+/** A child's tooth came out; from then on it is there and healthy. */
+export const ERUPTED_STATUS: ToothStatus = "erupted";
+
+/** Whether a tooth looks healthy after a change to this status. */
+export const clearsState = (status: ToothStatus | undefined): boolean =>
+  status === HEALTHY_STATUS || status === ERUPTED_STATUS;
+
 /**
  * Tooth status at a moment in time: the latest `statusAfter` at or before `atMs`,
  * or the latest one overall when `atMs` is omitted. Does not depend on event order,
@@ -91,7 +103,7 @@ export function getCurrentStatus(
     latest = ms;
     status = e.statusAfter;
   }
-  return status === HEALTHY_STATUS ? undefined : status;
+  return clearsState(status) ? undefined : status;
 }
 
 /** Format for exported profile (backup/restore) */
@@ -100,6 +112,9 @@ export interface ExportedProfile {
   profileName: string;
   exportedAt: string; // ISO
   data: AppData;
+  child?: ChildTeeth;
+  /** YYYY-MM-DD; for a child also in `child`. */
+  birthDate?: string;
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -196,10 +211,18 @@ const STATUS_COLORS: Record<string, string> = {
   implant: "#3E9B4F",
   extracted: "#9E9E9E",
   other: "#607D8B",
+  shed: "#A3B1B8",
+  erupted: "#fffdf8",
 };
 
 export const buildStatusMaps = (custom: CustomStatus[] = [], label: Label) =>
-  buildMaps(STATUSES, [HEALTHY_STATUS], custom, label, STATUS_COLORS);
+  buildMaps(
+    STATUSES,
+    [HEALTHY_STATUS, SHED_STATUS, ERUPTED_STATUS],
+    custom,
+    label,
+    STATUS_COLORS,
+  );
 
 /**
  * Visits that leave the state of the tooth as it was (ToothEvent.category). The
@@ -238,7 +261,7 @@ export const buildGlobalCategoryMaps = (
     label,
   );
 
-// Усі 32 зуби за FDI
+// Усі 32 постійні зуби за FDI; молочні — у utils/teeth.ts
 export const ALL_TOOTH_IDS: ToothId[] = (() => {
   const ids: ToothId[] = [];
   for (const q of ["1", "2", "3", "4"]) {

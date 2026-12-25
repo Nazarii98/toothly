@@ -1,4 +1,9 @@
-import React, { useCallback, useState, useSyncExternalStore } from "react";
+import React, {
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +31,7 @@ import {
   setCurrentProfileId,
   subscribeToProfiles,
   updateProfile,
+  updateProfileBirth,
   type Profile,
 } from "../../src/store/profileStore";
 import { revokeAccess } from "../../src/store/firestoreService";
@@ -34,18 +40,21 @@ import {
   SettingsRow,
   SettingsSection,
 } from "../../src/components/settings/SettingsSection";
+import { BirthDateSheet } from "../../src/components/profiles/BirthDateSheet";
 import { ExportProfileModal } from "../../src/components/profiles/ExportProfileModal";
 import { ProfileAvatar } from "../../src/components/profiles/ProfileAvatar";
 import { ProfileMembers } from "../../src/components/profiles/ProfileMembers";
 import { ProfileNameSheet } from "../../src/components/profiles/ProfileNameSheet";
+import { SHEET_GONE_MS } from "../../src/components/profiles/timing";
 import { authErrorMessage } from "../../src/utils/authErrors";
-import { firstParam } from "../../src/utils/recordForm";
+import { isChild, parseBirthDate } from "../../src/utils/childTeeth";
+import { firstParam, formatShortDate } from "../../src/utils/recordForm";
 import { settleOrDefer } from "../../src/utils/settleOrDefer";
 
 type Shown = { profile: Profile; isCurrent: boolean; canDelete: boolean };
 
 export default function ProfileScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useAppTheme();
   const { user } = useAuth();
   const router = useRouter();
@@ -59,7 +68,12 @@ export default function ProfileScreen() {
   );
 
   const [loadFailed, setLoadFailed] = useState(false);
-  const [openSheet, setOpenSheet] = useState<"rename" | "export" | null>(null);
+  const [openSheet, setOpenSheet] = useState<
+    "rename" | "birthDate" | "export" | null
+  >(null);
+  const afterSheet = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const [opening, runOpen] = useBusy();
   const [, runRemoval] = useBusy();
   /** The page as it was when deleting or leaving began: the profile disappears
@@ -88,6 +102,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       refresh();
+      return () => clearTimeout(afterSheet.current);
     }, [refresh]),
   );
 
@@ -152,6 +167,44 @@ export default function ProfileScreen() {
       return true;
     } catch (e) {
       showError("profiles.renameError", e);
+      return false;
+    }
+  };
+
+  const openTeeth = (birthDate?: string) =>
+    router.push({
+      pathname: "/profile/teeth",
+      params: { id: profile.id, ...(birthDate && { birthDate }) },
+    });
+
+  const handleBirthDate = async (birthDate: string | null) => {
+    const { child } = profile;
+    if (birthDate && !child && isChild(birthDate)) {
+      // Saved there, together with the teeth.
+      clearTimeout(afterSheet.current);
+      afterSheet.current = setTimeout(
+        () => openTeeth(birthDate),
+        SHEET_GONE_MS,
+      );
+      return true;
+    }
+    // The teeth of a child who has grown up since are kept.
+    const keepsTeeth =
+      !!child &&
+      !!birthDate &&
+      (isChild(birthDate) || !isChild(child.birthDate));
+    try {
+      await settleOrDefer(
+        updateProfileBirth(
+          profile.id,
+          birthDate
+            ? { birthDate, ...(keepsTeeth && { start: child.start }) }
+            : null,
+        ),
+      );
+      return true;
+    } catch (e) {
+      showError("profiles.birthDateError", e);
       return false;
     }
   };
@@ -266,6 +319,28 @@ export default function ProfileScreen() {
                   onPress={() => setOpenSheet("rename")}
                 />
               )}
+              {isOwn && (
+                <SettingsRow
+                  icon="calendar-outline"
+                  label={t("profiles.birthDate")}
+                  value={
+                    profile.birthDate
+                      ? formatShortDate(
+                          parseBirthDate(profile.birthDate),
+                          i18n.language,
+                        )
+                      : t("profiles.birthDateNotSet")
+                  }
+                  onPress={() => setOpenSheet("birthDate")}
+                />
+              )}
+              {isOwn && profile.child && (
+                <SettingsRow
+                  icon="happy-outline"
+                  label={t("profiles.teethNow")}
+                  onPress={() => openTeeth()}
+                />
+              )}
               <SettingsRow
                 icon="share-outline"
                 label={t("profiles.exportTitle")}
@@ -309,6 +384,13 @@ export default function ProfileScreen() {
         submitLabel={t("common.save")}
         initialName={profile.name}
         onSubmit={handleRename}
+      />
+      <BirthDateSheet
+        visible={openSheet === "birthDate"}
+        onClose={() => setOpenSheet(null)}
+        initial={profile.birthDate ?? null}
+        hasMilkTeeth={!!profile.child}
+        onSubmit={handleBirthDate}
       />
       <ExportProfileModal
         profile={openSheet === "export" ? profile : null}

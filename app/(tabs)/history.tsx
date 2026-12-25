@@ -15,7 +15,7 @@ import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
 import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
 import { RecordRow } from "../../src/components/history/RecordRow";
-import { YearChips } from "../../src/components/history/YearChips";
+import { DropdownMenu } from "../../src/components/DropdownMenu";
 import {
   formatDay,
   getYears,
@@ -25,6 +25,7 @@ import {
 } from "../../src/utils/historyItems";
 
 const PAGE_PADDING = 16;
+const ALL_YEARS = "all";
 /** Keeps the last record clear of the add button. */
 const ADD_BUTTON_SPACE = 72;
 
@@ -43,7 +44,7 @@ export default function HistoryScreen() {
   const years = useMemo(() => getYears(items), [items]);
   const [year, setYear] = useState<string | null>(null);
   // Its last record may be deleted or the profile switched; with a single year
-  // left there are no chips to change the choice with.
+  // left there is nothing to change the choice with.
   if (year !== null && (years.length < 2 || !years.includes(year))) {
     setYear(null);
   }
@@ -98,15 +99,6 @@ export default function HistoryScreen() {
   );
 
   const openAdd = () => router.push("/add-record");
-
-  const yearChips = years.length > 1 && (
-    <YearChips
-      years={years}
-      selected={year}
-      inset={PAGE_PADDING}
-      onSelect={selectYear}
-    />
-  );
 
   const empty = data ? (
     <View style={styles.empty}>
@@ -174,7 +166,6 @@ export default function HistoryScreen() {
         renderItem={renderItem}
         renderSectionHeader={renderSectionHeader}
         stickySectionHeadersEnabled
-        ListHeaderComponent={yearChips || null}
         ListEmptyComponent={empty}
         contentContainerStyle={[
           styles.content,
@@ -183,7 +174,26 @@ export default function HistoryScreen() {
         showsVerticalScrollIndicator={false}
       />
 
-      <TabHeader title={t("tabs.history")} />
+      <TabHeader title={t("tabs.history")}>
+        {years.length > 1 && (
+          <DropdownMenu
+            label={year ?? t("history.all")}
+            hint={t("history.yearHint")}
+            iosIcon="calendar"
+            androidIcon="calendar-outline"
+            sections={[
+              {
+                items: [
+                  { key: ALL_YEARS, label: t("history.all") },
+                  ...years.map((key) => ({ key, label: key })),
+                ],
+              },
+            ]}
+            selectedKey={year ?? ALL_YEARS}
+            onSelect={(key) => selectYear(key === ALL_YEARS ? null : key)}
+          />
+        )}
+      </TabHeader>
 
       {/* The empty state has its own button. */}
       {canEdit && items.length > 0 && (

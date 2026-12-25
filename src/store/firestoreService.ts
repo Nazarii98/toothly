@@ -5,6 +5,8 @@ import {
   getDoc,
   getDocs,
   deleteDoc,
+  deleteField,
+  updateDoc,
   query,
   where,
   addDoc,
@@ -23,6 +25,12 @@ import {
 import { db } from "../firebase";
 import type { AppData } from "../types";
 import {
+  isBirthDate,
+  parseChildTeeth,
+  type Birth,
+  type ChildTeeth,
+} from "../utils/dentition";
+import {
   fromSnakeAppData,
   getDefaultData,
   toSnakeAppData,
@@ -37,6 +45,9 @@ export interface ProfileMeta {
   name: string;
   ownerUid: string;
   createdAt: any;
+  /** YYYY-MM-DD */
+  birthDate?: string;
+  child?: ChildTeeth;
 }
 
 export interface ProfileAccessEntry {
@@ -143,11 +154,17 @@ export function newProfileId(): string {
   return doc(collection(db, "profiles")).id;
 }
 
+const toSnakeBirth = ({ birthDate, start }: Birth) => ({
+  birth_date: birthDate,
+  ...(start && { start_teeth: { date: start.date, teeth: start.teeth } }),
+});
+
 /** Creates the profile, its data and the owner's access in one atomic write */
 export async function createProfile(
   name: string,
   ownerUid: string,
   data: AppData = getDefaultData(),
+  birth?: Birth,
   profileId: string = newProfileId(),
 ): Promise<string> {
   const batch = writeBatch(db);
@@ -157,6 +174,7 @@ export async function createProfile(
     name,
     owner_uid: ownerUid,
     created_at: serverTimestamp(),
+    ...(birth && toSnakeBirth(birth)),
   });
 
   const dataRef = doc(db, "profiles", profileId, "data", "main");
@@ -195,6 +213,10 @@ export async function getUserProfiles(uid: string): Promise<ProfileWithRole[]> {
           ownerUid: profile.owner_uid ?? profile.ownerUid,
           createdAt: profile.created_at ?? profile.createdAt,
           role: access.role,
+          birthDate: isBirthDate(profile.birth_date)
+            ? profile.birth_date
+            : undefined,
+          child: parseChildTeeth(profile.birth_date, profile.start_teeth),
         };
       } catch (e) {
         // One inaccessible profile must not hide the others; a network error must,
@@ -212,6 +234,17 @@ export async function updateProfileName(
   name: string,
 ): Promise<void> {
   await setDoc(doc(db, "profiles", profileId), { name }, { merge: true });
+}
+
+export async function updateProfileBirth(
+  profileId: string,
+  birth: Birth | null,
+): Promise<void> {
+  await updateDoc(doc(db, "profiles", profileId), {
+    birth_date: deleteField(),
+    start_teeth: deleteField(),
+    ...(birth && toSnakeBirth(birth)),
+  });
 }
 
 export async function deleteProfile(profileId: string): Promise<void> {

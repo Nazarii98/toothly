@@ -34,7 +34,7 @@ const pathOf = (id: ToothId) => {
 type Props = {
   teeth: ToothShape[];
   /** Teeth with an arrow between them and their number. */
-  marked: ToothId[];
+  marked: ToothShape[];
   selected?: ToothId;
   /** Points per unit of the chart's canvas. */
   unit: number;
@@ -65,8 +65,9 @@ export const ToothNumbers = memo(function ToothNumbers({
     >
       {teeth.map((tooth) => {
         const { id } = tooth;
-        const hasArrow = marked.includes(id);
+        const hasArrow = marked.includes(tooth);
         const badge = hasArrow || id === selected;
+        if (tooth.empty && !badge) return null;
         const [x, y] = numberPosition(tooth, hasArrow);
         const reach = badgeReach(id);
         const pill = `M${-reach} 0H${reach}`;

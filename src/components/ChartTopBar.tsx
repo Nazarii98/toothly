@@ -1,7 +1,8 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { ProfileDropdown } from "./ProfileDropdown";
+import { useProfileMenu } from "../hooks/useProfileMenu";
+import { DropdownMenu } from "./DropdownMenu";
 import { SegmentedSwitch } from "./SegmentedSwitch";
 import {
   CHART_VIEW_LABELS,
@@ -11,30 +12,14 @@ import {
 } from "./ChartTopBar.types";
 
 /** Android and web version; iOS uses SwiftUI glass buttons (.ios.tsx). */
-export function ChartTopBar({
-  profiles,
-  currentProfileId,
-  profileName,
-  view,
-  onSelectProfile,
-  onManageProfiles,
-  onChangeView,
-}: ChartTopBarProps) {
+export function ChartTopBar(props: ChartTopBarProps) {
+  const { profileName, view, onChangeView } = props;
   const { t } = useTranslation();
+  const menu = useProfileMenu(props);
 
   return (
     <View style={styles.bar}>
-      {profileName ? (
-        <ProfileDropdown
-          profiles={profiles}
-          currentProfileId={currentProfileId}
-          profileName={profileName}
-          onSelectProfile={onSelectProfile}
-          onManageProfiles={onManageProfiles}
-        />
-      ) : (
-        <View />
-      )}
+      {profileName ? <DropdownMenu {...menu} /> : <View />}
       {view && (
         <SegmentedSwitch
           label={t("chart.viewMode")}

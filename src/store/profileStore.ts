@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "../firebase";
 import i18n from "../i18n";
+import { childOf, type Birth, type ChildTeeth } from "../utils/dentition";
 import { whenMigrated } from "./accountSetup";
 import {
   createProfile as fsCreateProfile,
   getUserProfiles,
+  updateProfileBirth as fsUpdateProfileBirth,
   updateProfileName,
   deleteProfile as fsDeleteProfile,
 } from "./firestoreService";
@@ -13,6 +15,10 @@ export interface Profile {
   id: string;
   name: string;
   role?: string;
+  /** YYYY-MM-DD */
+  birthDate?: string;
+  /** Set for a child whose milk teeth are tracked. */
+  child?: ChildTeeth;
 }
 
 /** Profiles without a role predate sharing and belong to the user */
@@ -76,7 +82,13 @@ export async function getProfiles(): Promise<Profile[]> {
 
 async function fetchProfiles(uid: string, at: number): Promise<Profile[]> {
   const list = await getUserProfiles(uid);
-  const profiles = list.map(({ id, name, role }) => ({ id, name, role }));
+  const profiles = list.map(({ id, name, role, birthDate, child }) => ({
+    id,
+    name,
+    role,
+    birthDate,
+    child,
+  }));
   if (at !== version) {
     // Something changed meanwhile. Never hand one account's list to another.
     return auth.currentUser?.uid === uid ? getProfiles() : profiles;
@@ -155,15 +167,33 @@ export async function setCurrentProfileId(id: string): Promise<void> {
   }
 }
 
-export async function addProfile(name: string): Promise<Profile> {
+const birthFields = (birth: Birth | null) => ({
+  birthDate: birth?.birthDate,
+  child: childOf(birth),
+});
+
+export async function addProfile(
+  name: string,
+  birth: Birth | null = null,
+): Promise<Profile> {
   const uid = getUid();
   const finalName =
     name.trim() ||
     i18n.t("profiles.defaultName", {
       number: (state.profiles?.length ?? 0) + 1,
     });
-  const id = await fsCreateProfile(finalName, uid);
-  const profile: Profile = { id, name: finalName, role: "owner" };
+  const id = await fsCreateProfile(
+    finalName,
+    uid,
+    undefined,
+    birth ?? undefined,
+  );
+  const profile: Profile = {
+    id,
+    name: finalName,
+    role: "owner",
+    ...birthFields(birth),
+  };
   if (auth.currentUser?.uid !== uid) return profile;
 
   version++; // a list requested before this may not contain the new profile
@@ -176,18 +206,31 @@ export async function addProfile(name: string): Promise<Profile> {
   return profile;
 }
 
+function patchProfile(id: string, changes: Partial<Profile>): void {
+  version++; // a list requested before this may have the old values
+  if (state.profiles) {
+    setState({
+      profiles: state.profiles.map((p) =>
+        p.id === id ? { ...p, ...changes } : p,
+      ),
+    });
+  }
+}
+
 export async function updateProfile(id: string, name: string): Promise<void> {
   const trimmed = name.trim();
   if (!trimmed) return;
   await updateProfileName(id, trimmed);
-  version++;
-  if (state.profiles) {
-    setState({
-      profiles: state.profiles.map((p) =>
-        p.id === id ? { ...p, name: trimmed } : p,
-      ),
-    });
-  }
+  patchProfile(id, { name: trimmed });
+}
+
+/** Without `start` the chart has all 32 teeth. */
+export async function updateProfileBirth(
+  id: string,
+  birth: Birth | null,
+): Promise<void> {
+  await fsUpdateProfileBirth(id, birth);
+  patchProfile(id, birthFields(birth));
 }
 
 export async function deleteProfile(id: string): Promise<void> {

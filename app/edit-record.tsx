@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
 import {
   DateRow,
-  DeleteButton,
   FormCard,
   RecordFormLayout,
   RecordPlaceholder,
@@ -28,6 +27,7 @@ import {
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
+import { statusMapsFor } from "../src/utils/childTeeth";
 import {
   describeRecord,
   getRecordType,
@@ -79,8 +79,20 @@ function EditRecordForm({
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { data, role, canEdit, statusMaps, toothCategoryMaps } =
-    useProfileData();
+  const {
+    data,
+    role,
+    canEdit,
+    child,
+    statusMaps: commonStatusMaps,
+    toothCategoryMaps,
+  } = useProfileData();
+  const statusMaps = statusMapsFor(
+    toothId,
+    commonStatusMaps,
+    data?.teeth ?? {},
+    child,
+  );
 
   const initialNotes = initial.notes ?? "";
   // Missing in old records that have only a title; they may stay without one.
@@ -164,17 +176,15 @@ function EditRecordForm({
       <Stack.Screen
         options={{
           title: toothTitle(toothId, t),
-          headerRight: canDelete
-            ? () => (
-                <DeleteButton
-                  label={t("record.deleteRecord")}
-                  onPress={handleDelete}
-                />
-              )
-            : undefined,
         }}
       />
-      <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
+      <RecordFormLayout
+        canSave={canSave}
+        onSave={save}
+        notice={notice}
+        deleteLabel={t("record.deleteRecord")}
+        onDelete={canDelete ? handleDelete : undefined}
+      >
         <RecordTypeField
           value={type}
           stored={initialType}

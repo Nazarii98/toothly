@@ -10,39 +10,34 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { isOwnProfile, type Profile } from "../store/profileStore";
 import { useAppTheme, rounded } from "../theme";
-import type { ChartTopBarProps } from "./ChartTopBar.types";
+import type { DropdownMenuProps } from "./DropdownMenu.types";
 
-type Props = Pick<
-  ChartTopBarProps,
-  | "profiles"
-  | "currentProfileId"
-  | "profileName"
-  | "onSelectProfile"
-  | "onManageProfiles"
->;
+const MENU_WIDTH = 260;
+const SCREEN_MARGIN = 16;
 
-/** Android and web version; iOS uses a native menu (ChartTopBar.ios.tsx). */
-export function ProfileDropdown({
-  profiles,
-  currentProfileId,
-  profileName,
-  onSelectProfile,
-  onManageProfiles,
-}: Props) {
+/** Android and web version; iOS uses a native menu (.ios.tsx). */
+export function DropdownMenu({
+  label,
+  hint,
+  androidIcon,
+  sections,
+  selectedKey,
+  onSelect,
+  footer,
+}: DropdownMenuProps) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const window = useWindowDimensions();
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
 
-  const own = profiles.filter(isOwnProfile);
-  const shared = profiles.filter((p) => !isOwnProfile(p));
-
   const open = () =>
     buttonRef.current?.measureInWindow((x, y, _width, height) =>
-      setAnchor({ x, y: y + height + 6 }),
+      setAnchor({
+        x: Math.min(x, window.width - MENU_WIDTH - SCREEN_MARGIN),
+        y: y + height + 6,
+      }),
     );
   const close = () => setAnchor(null);
   const run = (action: () => void) => {
@@ -50,12 +45,12 @@ export function ProfileDropdown({
     action();
   };
 
-  const renderProfile = (p: Profile) => {
-    const active = p.id === currentProfileId;
+  const renderItem = (item: { key: string; label: string }) => {
+    const active = item.key === selectedKey;
     return (
       <Pressable
-        key={p.id}
-        onPress={() => run(() => onSelectProfile(p.id))}
+        key={item.key}
+        onPress={() => run(() => onSelect(item.key))}
         android_ripple={{ color: colors.border }}
         style={styles.row}
         accessibilityRole="menuitem"
@@ -69,7 +64,7 @@ export function ProfileDropdown({
           ]}
           numberOfLines={1}
         >
-          {p.name}
+          {item.label}
         </Text>
         {active && (
           <Ionicons name="checkmark" size={20} color={colors.accent} />
@@ -84,8 +79,8 @@ export function ProfileDropdown({
         ref={buttonRef}
         onPress={open}
         accessibilityRole="button"
-        accessibilityLabel={profileName}
-        accessibilityHint={t("chart.profileButton")}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
         accessibilityState={{ expanded: anchor !== null }}
         style={({ pressed }) => [
           styles.button,
@@ -93,13 +88,9 @@ export function ProfileDropdown({
           pressed && styles.pressed,
         ]}
       >
-        <Ionicons
-          name="person-circle-outline"
-          size={20}
-          color={colors.accent}
-        />
+        <Ionicons name={androidIcon} size={20} color={colors.accent} />
         <Text style={[styles.name, { color: colors.accent }]} numberOfLines={1}>
-          {profileName}
+          {label}
         </Text>
         <Ionicons name="chevron-down" size={16} color={colors.accent} />
       </Pressable>
@@ -134,36 +125,41 @@ export function ProfileDropdown({
             ]}
           >
             <ScrollView style={styles.list} bounces={false}>
-              {own.map(renderProfile)}
-              {shared.length > 0 && (
-                <Text
-                  style={[styles.section, { color: colors.textTertiary }]}
-                  accessibilityRole="header"
-                >
-                  {t("profiles.sharedProfiles")}
-                </Text>
-              )}
-              {shared.map(renderProfile)}
+              {sections.map(({ title, items }, i) => (
+                <React.Fragment key={i}>
+                  {title && (
+                    <Text
+                      style={[styles.section, { color: colors.textTertiary }]}
+                      accessibilityRole="header"
+                    >
+                      {title}
+                    </Text>
+                  )}
+                  {items.map(renderItem)}
+                </React.Fragment>
+              ))}
             </ScrollView>
-            <Pressable
-              onPress={() => run(onManageProfiles)}
-              android_ripple={{ color: colors.border }}
-              style={[
-                styles.row,
-                styles.manage,
-                { borderTopColor: colors.border },
-              ]}
-              accessibilityRole="menuitem"
-            >
-              <Text style={[styles.rowText, { color: colors.text }]}>
-                {t("chart.manageProfiles")}
-              </Text>
-              <Ionicons
-                name="settings-outline"
-                size={18}
-                color={colors.textSecondary}
-              />
-            </Pressable>
+            {footer && (
+              <Pressable
+                onPress={() => run(footer.onPress)}
+                android_ripple={{ color: colors.border }}
+                style={[
+                  styles.row,
+                  styles.manage,
+                  { borderTopColor: colors.border },
+                ]}
+                accessibilityRole="menuitem"
+              >
+                <Text style={[styles.rowText, { color: colors.text }]}>
+                  {footer.label}
+                </Text>
+                <Ionicons
+                  name="settings-outline"
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            )}
           </View>
         )}
       </Modal>
@@ -186,7 +182,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   menu: {
     position: "absolute",
-    width: 260,
+    width: MENU_WIDTH,
     ...rounded(18),
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",

@@ -19,6 +19,7 @@ import DateTimePicker, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { cardSurface, useAppTheme, rounded } from "../theme";
+import { SheetLink } from "./SheetButton";
 import { formatLongDate } from "../utils/recordForm";
 
 /**
@@ -52,6 +53,8 @@ export function RecordFormLayout({
   canSave,
   blockedReason,
   onSave,
+  deleteLabel,
+  onDelete,
 }: {
   children: React.ReactNode;
   notice?: string;
@@ -59,6 +62,9 @@ export function RecordFormLayout({
   /** What is still missing; Save stays visible but cannot be pressed. */
   blockedReason?: string;
   onSave: () => void;
+  deleteLabel?: string;
+  /** Asks for a confirmation itself. */
+  onDelete?: () => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -106,6 +112,10 @@ export function RecordFormLayout({
           </View>
         ) : null}
         {children}
+        {/* Not next to the keyboard, where it could be pressed by accident. */}
+        {onDelete && deleteLabel && !keyboardShown && (
+          <SheetLink label={deleteLabel} destructive onPress={onDelete} />
+        )}
       </ScrollView>
       {canSave && (
         <View
@@ -351,28 +361,6 @@ export function DateRow({
   );
 }
 
-/** For the header of a form: out of the way, so it is not pressed by accident. */
-export function DeleteButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.6 }]}
-      onPress={onPress}
-    >
-      <Ionicons name="trash-outline" size={21} color={colors.destructive} />
-    </Pressable>
-  );
-}
-
 /** Shown while the edited entry is loading, failed to load, or does not exist. */
 export function RecordPlaceholder({
   loading,
@@ -531,13 +519,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     letterSpacing: 0.3,
-  },
-
-  deleteBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
   },
 
   placeholder: {

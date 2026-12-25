@@ -12,6 +12,7 @@ import { cardSurface, useAppTheme, rounded } from "../../theme";
 import type { HistoryItem } from "../../utils/historyItems";
 import type { RecordSummary } from "../../utils/toothRecords";
 import { markColorOn, outlineColor } from "../../utils/colors";
+import { toothName } from "../../utils/teeth";
 import { RecordDetails } from "./RecordDetails";
 
 /** The badge has a fixed size, so its number grows only so far. */
@@ -42,9 +43,7 @@ export const RecordRow = memo(function RecordRow({
   const { colors } = useAppTheme();
   const { fontScale } = useWindowDimensions();
   const toothId = item.type === "tooth" ? item.toothId : undefined;
-  const place = toothId
-    ? t(`toothNames.${toothId[1]}`)
-    : t("history.wholeMouth");
+  const place = toothId ? toothName(toothId, t) : t("history.wholeMouth");
   const stacked = fontScale > STACK_FONT_SCALE;
 
   const dateText = (

@@ -18,6 +18,7 @@ import {
   type AppData,
   type StatusMaps,
 } from "../types";
+import type { ChildTeeth } from "../utils/dentition";
 
 export interface ProfileData {
   data: AppData | null;
@@ -26,6 +27,8 @@ export interface ProfileData {
   profiles: Profile[];
   profileId: string | null;
   profileName: string;
+  /** Set when the current profile is a child with milk teeth. */
+  child: ChildTeeth | undefined;
   statusMaps: StatusMaps;
   toothCategoryMaps: StatusMaps;
   globalCategoryMaps: StatusMaps;
@@ -82,6 +85,7 @@ export function useProfileData(): ProfileData {
     profiles: profiles ?? NO_PROFILES,
     profileId: currentId,
     profileName: profile?.name ?? "",
+    child: profile?.child,
     statusMaps,
     toothCategoryMaps,
     globalCategoryMaps,

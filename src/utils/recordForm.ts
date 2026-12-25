@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { StatusMaps, ToothId } from "../types";
+import { toothName } from "./teeth";
 
 /** Route params may arrive repeated (`?id=1&id=2`) or be missing entirely. */
 export function firstParam(value: string | string[] | undefined): string {
@@ -42,17 +43,24 @@ export function formatLongDate(
   });
 }
 
+const numericLocale = (language: string) =>
+  language === "en" || language === "la" ? "en-GB" : language;
+
+export const formatShortDate = (d: Date, language: string): string =>
+  d.toLocaleDateString(numericLocale(language), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+
 export function formatShortDateTime(iso: string, language: string): string {
-  return parseDate(iso).toLocaleDateString(
-    language === "en" || language === "la" ? "en-GB" : language,
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    },
-  );
+  return parseDate(iso).toLocaleDateString(numericLocale(language), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /**
@@ -71,6 +79,7 @@ export function pickOffered<T extends string | undefined>(
 
 /** Header of the forms that belong to one tooth: "Tooth 47 · Second molar". */
 export function toothTitle(toothId: ToothId, t: TFunction): string {
-  const name = t(`toothNames.${toothId[1]}`, { defaultValue: "" });
-  return [`${t("common.tooth")} ${toothId}`, name].filter(Boolean).join(" · ");
+  return [`${t("common.tooth")} ${toothId}`, toothName(toothId, t)]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -97,6 +97,7 @@ export async function migrateLocalDataToFirestore(
           profile.name,
           uid,
           await readLocalData(profile.oldId),
+          undefined,
           profile.newId,
         );
         uploaded = true;

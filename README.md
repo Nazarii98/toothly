@@ -27,7 +27,7 @@ npm run ios      # або npm run android
 
 3D-схему малює three.js у WebView. Після змін у `src/components/dental3d/engine` треба виконати `npm run build:chart3d`: команда оновлює `chart3d.html`, який потрапляє в застосунок.
 
-Форми зубів для 2D-схеми взяті з тієї самої моделі: `src/components/chart2d/shapes.ts` створює скрипт `tools/teeth-model/chart2d.py`, вручну цей файл не змінюють.
+Форми зубів для 2D-схеми взяті з тієї самої моделі: `src/components/chart2d/shapes.ts` створює скрипт `tools/teeth-model/chart2d.py`, вручну цей файл не змінюють. Дитячі форми `childShapes.ts` так само створює `chart2d_child.py`.
 
 `npm ci` застосовує виправлення з `patches/` (кнопка «Назад» у react-native-screens на iOS 26+).
 
@@ -59,6 +59,7 @@ npm run ios      # або npm run android
 - `src/store/dataWrites.ts` — перетворення дії користувача на мінімальний запис у Firestore.
 - `src/store/serialization.ts` — перетворення між моделлю застосунку та збереженим документом, зокрема старі формати.
 - `src/store/firestoreService.ts` — запити до Firestore.
+- `src/utils/dentition.ts` — які зуби має дитина на будь-яку дату; `teeth.ts` — номери й назви молочних і постійних зубів.
 - `src/store/profileStore.ts`, `accountSetup.ts`, `migrateLocal.ts` — профілі та підготовка акаунту.
 - `src/components/dental3d/` — 3D-схема: `engine/` працює всередині WebView, `protocol.ts` описує обмін повідомленнями.
 - `assets/models/` — 3D-модель зубів. Ліцензія вимагає вказувати авторів (рядок у налаштуваннях), див. `LICENSE.md`; скрипти побудови моделі — у `tools/teeth-model/`.
@@ -67,7 +68,7 @@ npm run ios      # або npm run android
 ### Дані у Firestore
 
 - `users/{uid}` — `email` (малими літерами), `display_name`.
-- `profiles/{id}` — `name`, `owner_uid`.
+- `profiles/{id}` — `name`, `owner_uid`, за бажанням `birth_date`; для дитини ще `start_teeth` (які зуби були, коли почали вести схему).
 - `profiles/{id}/data/main` — зуби, процедури, власні статуси й категорії.
 - `profile_access/{id}` — `profile_id`, `uid`, `role`.
 

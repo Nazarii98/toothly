@@ -6,13 +6,33 @@ import {
   type ExportedProfile,
   type ToothEvent,
 } from "../types";
+import {
+  isBirthDate,
+  parseChildTeeth,
+  type Birth,
+  type ChildTeeth,
+} from "./dentition";
+import { isMilkTooth, MILK_TOOTH_IDS } from "./teeth";
 
-export const EXPORT_VERSION = 1;
+const VERSION = 1;
+/** Older apps drop milk teeth on import, so they must refuse such a file. */
+const VERSION_WITH_CHILD = 2;
+
+export function exportVersion(
+  data: AppData,
+  child: ChildTeeth | undefined,
+): number {
+  const hasMilkRecords = Object.entries(data.teeth).some(
+    ([id, record]) => isMilkTooth(id) && record.events.length > 0,
+  );
+  return child || hasMilkRecords ? VERSION_WITH_CHILD : VERSION;
+}
 
 type Raw = Record<string, unknown>;
 
 export interface ParsedProfile {
-  profile: ExportedProfile;
+  profile: Omit<ExportedProfile, "child" | "birthDate">;
+  birth?: Birth;
   /** Entries that could not be read (no valid date, unknown tooth, ...). */
   skipped: number;
 }
@@ -57,7 +77,9 @@ export function parseExportedProfile(json: string): ParsedProfile | null {
   } catch {
     return null;
   }
-  if (!isObject(raw) || raw.version !== EXPORT_VERSION) return null;
+  if (!isObject(raw)) return null;
+  const { version } = raw;
+  if (version !== VERSION && version !== VERSION_WITH_CHILD) return null;
   const source = raw.data;
   if (!isObject(source) || !isObject(source.teeth)) return null;
 
@@ -88,8 +110,9 @@ export function parseExportedProfile(json: string): ParsedProfile | null {
   };
 
   const teeth: AppData["teeth"] = {};
-  for (const id of ALL_TOOTH_IDS) {
+  for (const id of [...ALL_TOOTH_IDS, ...MILK_TOOTH_IDS]) {
     const record = read.teeth[id];
+    if (!record) continue;
     teeth[id] = {
       toothId: id,
       events: record.events
@@ -119,9 +142,17 @@ export function parseExportedProfile(json: string): ParsedProfile | null {
     });
   }
 
+  const child = isObject(raw.child)
+    ? parseChildTeeth(raw.child.birthDate, raw.child.start)
+    : undefined;
+  if (raw.child && !child) skipped++;
+  const birth =
+    child ??
+    (isBirthDate(raw.birthDate) ? { birthDate: raw.birthDate } : undefined);
+
   return {
     profile: {
-      version: EXPORT_VERSION,
+      version,
       profileName: str(raw.profileName)?.trim() ?? "",
       exportedAt,
       data: {
@@ -132,6 +163,7 @@ export function parseExportedProfile(json: string): ParsedProfile | null {
         customGlobalCategories: cleanCustom(read.customGlobalCategories),
       },
     },
+    birth,
     skipped,
   };
 }

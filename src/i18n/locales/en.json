@@ -59,7 +59,9 @@
     "noRecords": "No records yet",
     "noRecordsHint": "Add your first treatment or examination record",
     "addRecord": "Add record",
-    "notFound": "There is no such tooth"
+    "notFound": "There is no such tooth",
+    "notYet": "Not there yet",
+    "historyOf": "History of tooth {{id}}"
   },
   "record": {
     "addTitle": "New record",
@@ -104,8 +106,8 @@
     "emptyHint": "Add your first general procedure"
   },
   "history": {
-    "year": "Year",
-    "all": "All",
+    "yearHint": "Choose a year",
+    "all": "All years",
     "empty": "Your dental records will appear here",
     "noDate": "No date",
     "months": [
@@ -192,7 +194,21 @@
     "rename": "Rename",
     "open": "Open this profile",
     "unavailable": "This profile is no longer available.",
-    "deleteButton": "Delete profile"
+    "deleteButton": "Delete profile",
+    "birthDate": "Date of birth",
+    "birthDateNotSet": "Not set",
+    "birthDateHint": "For a child the chart shows milk teeth.",
+    "birthDateClear": "Clear the date",
+    "birthDateRemove": "Remove",
+    "birthDateRemoveTitle": "Remove the date of birth?",
+    "birthDateRemoveMessage": "The chart will show 32 teeth again. The records are kept.",
+    "birthDateError": "Failed to save the date of birth.",
+    "teethNow": "Teeth now",
+    "teethUsual": "This is usual for this age. Touch a tooth to correct it.",
+    "teethCorrect": "Touch a tooth to correct it.",
+    "teethTouchHint": "Changes it: milk tooth, empty place or permanent tooth",
+    "teethLocked": "This tooth already has records. Change it on the chart.",
+    "teethError": "Failed to save the teeth."
   },
   "statuses": {
     "toothStatuses": "Tooth state",
@@ -294,7 +310,9 @@
     "pain": "Pain",
     "chipped": "Chipped",
     "implant": "Implant",
-    "other": "Other"
+    "other": "Other",
+    "shed": "Fell out",
+    "erupted": "Came out"
   },
   "categoryLabels": {
     "checkup": "Check-up",
@@ -356,5 +374,12 @@
     "6": "First molar",
     "7": "Second molar",
     "8": "Third molar (wisdom tooth)"
+  },
+  "milkToothNames": {
+    "1": "Milk central incisor",
+    "2": "Milk lateral incisor",
+    "3": "Milk canine",
+    "4": "First milk molar",
+    "5": "Second milk molar"
   }
 }

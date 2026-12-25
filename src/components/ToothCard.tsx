@@ -10,7 +10,14 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { cardSurface, useAppTheme, rounded } from "../theme";
-import type { StatusMaps, ToothId, ToothStatus } from "../types";
+import {
+  ERUPTED_STATUS,
+  SHED_STATUS,
+  type StatusMaps,
+  type ToothId,
+  type ToothStatus,
+} from "../types";
+import { toothName } from "../utils/teeth";
 import { describeState } from "../utils/toothState";
 import { useReduceMotion } from "./ChartHistoryMotion";
 import { StatusDot } from "./StatusDot";
@@ -21,6 +28,12 @@ const MAX_FONT_SCALE = 1.3;
 
 type Props = {
   toothId: ToothId;
+  /** The tooth whose records are opened: in an empty place, the former one. */
+  recordsToothId: ToothId;
+  /** A child's tooth that is not there yet. */
+  isEmptyPlace: boolean;
+  /** A child's milk tooth. */
+  canFallOut: boolean;
   /** Fixed by the screen, so that the chart above never moves. */
   height: number;
   /** Status shown on the chart: today's, or that of the viewed day. */
@@ -41,6 +54,9 @@ type Props = {
 /** Everything about the selected tooth, and all that can be done with it. */
 export function ToothCard({
   toothId,
+  recordsToothId,
+  isEmptyPlace,
+  canFallOut,
   height,
   status,
   statusMaps,
@@ -82,8 +98,19 @@ export function ToothCard({
   // The card is far from the tooth that was touched.
   useEffect(focusTitle, [toothId]);
 
-  const name = t(`toothNames.${toothId[1]}`);
-  const state = describeState(status, statusMaps, t);
+  const name = toothName(toothId, t);
+  const state = isEmptyPlace
+    ? { label: t("tooth.notYet"), color: undefined }
+    : describeState(status, statusMaps, t);
+  const chipMaps: StatusMaps = canFallOut
+    ? {
+        ...statusMaps,
+        options: [
+          [SHED_STATUS, statusMaps.labels[SHED_STATUS]],
+          ...statusMaps.options,
+        ],
+      }
+    : statusMaps;
   const editable = canEdit && pastDate === null;
   const caption = pastDate
     ? t("chart.viewingPast", { date: pastDate })
@@ -171,7 +198,7 @@ export function ToothCard({
       </View>
 
       {/* The chips have their own label beside them, as the card is low. */}
-      {!editable && (
+      {(pastDate !== null || (!editable && !isEmptyPlace)) && (
         <Text
           style={[
             styles.caption,
@@ -185,9 +212,9 @@ export function ToothCard({
         </Text>
       )}
 
-      {editable ? (
+      {editable && !isEmptyPlace ? (
         <ToothStatusChips
-          maps={statusMaps}
+          maps={chipMaps}
           selected={status}
           label={t("tooth.stateToday")}
           maxFontScale={MAX_FONT_SCALE}
@@ -207,13 +234,27 @@ export function ToothCard({
       )}
 
       <View style={styles.actions}>
-        <Action
-          icon="list"
-          label={t("tooth.history")}
-          count={recordCount}
-          onPress={onOpenRecords}
-        />
-        {canEdit && (
+        {(!isEmptyPlace || recordCount > 0) && (
+          <Action
+            icon="list"
+            label={
+              recordsToothId === toothId
+                ? t("tooth.history")
+                : t("tooth.historyOf", { id: recordsToothId })
+            }
+            count={recordsToothId === toothId ? recordCount : undefined}
+            onPress={onOpenRecords}
+          />
+        )}
+        {editable && isEmptyPlace && (
+          <Action
+            icon="arrow-up"
+            label={statusMaps.labels[ERUPTED_STATUS]}
+            primary
+            onPress={() => onChangeStatus(ERUPTED_STATUS)}
+          />
+        )}
+        {canEdit && !isEmptyPlace && (
           <Action
             icon="add"
             label={t("tooth.addRecord")}
@@ -229,14 +270,18 @@ function Action({
   icon,
   label,
   count,
+  primary = false,
   onPress,
 }: {
   icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   count?: number;
+  /** The main action, filled. */
+  primary?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useAppTheme();
+  const color = primary ? colors.onAccent : colors.accent;
   return (
     <Pressable
       onPress={onPress}
@@ -245,13 +290,13 @@ function Action({
       accessibilityLabel={count === undefined ? label : `${label}: ${count}`}
       style={({ pressed }) => [
         styles.action,
-        { backgroundColor: colors.accentBg },
+        { backgroundColor: primary ? colors.accent : colors.accentBg },
         pressed && styles.pressed,
       ]}
     >
-      <Ionicons name={icon} size={18} color={colors.accent} />
+      <Ionicons name={icon} size={18} color={color} />
       <Text
-        style={[styles.actionText, { color: colors.accent }]}
+        style={[styles.actionText, { color }]}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.8}

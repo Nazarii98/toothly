@@ -2,14 +2,8 @@ import React, { memo, useEffect, useMemo, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useAppTheme } from "../theme";
-import type { ToothId } from "../types";
 import { useReduceMotion } from "./ChartHistoryMotion";
-import {
-  ARROW_LENGTH,
-  arrowTip,
-  type ToothShape,
-  TOOTH_SHAPES,
-} from "./chart2d/geometry";
+import { ARROW_LENGTH, arrowTip, type ToothShape } from "./chart2d/geometry";
 
 const ARROW_WIDTH = ARROW_LENGTH * 0.64;
 /** Points up, with the tip at the top of a 32 x 50 box. */
@@ -17,7 +11,7 @@ const ARROW_PATH =
   "M16 4 L27 18 Q28 20.5 25.5 20.5 L19.4 20.5 L17.6 44 Q16 47 14.4 44 L12.6 20.5 L6.5 20.5 Q4 20.5 5 18 Z";
 
 type Props = {
-  teeth: ToothId[];
+  teeth: ToothShape[];
   /** Points per unit of the chart's canvas. */
   unit: number;
 };
@@ -91,7 +85,7 @@ function Arrows({ teeth, unit }: Props) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {TOOTH_SHAPES.filter((tooth) => teeth.includes(tooth.id)).map((tooth) => (
+      {teeth.map((tooth) => (
         <View key={tooth.id} style={[styles.arrow, place(tooth)]}>
           <Animated.View style={motion}>
             <Svg width={width} height={length} viewBox="0 0 32 50">

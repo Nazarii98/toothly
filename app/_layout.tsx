@@ -163,6 +163,11 @@ function RootStack() {
           redirect={!user}
         />
         <Stack.Screen
+          name="profile/teeth"
+          options={{ title: t("profiles.teethNow") }}
+          redirect={!user}
+        />
+        <Stack.Screen
           name="login"
           options={{ headerShown: false }}
           redirect={!!user}

@@ -36,14 +36,12 @@ import { createProfile } from "../src/store/firestoreService";
 import { ProfileList } from "../src/components/profiles/ProfileRow";
 import { ProfileNameSheet } from "../src/components/profiles/ProfileNameSheet";
 import { ImportProfileModal } from "../src/components/profiles/ImportProfileModal";
+import { SHEET_GONE_MS } from "../src/components/profiles/timing";
 import { SheetButton, SheetLink } from "../src/components/SheetButton";
 import type { ParsedProfile } from "../src/utils/profileImport";
 import { authErrorMessage } from "../src/utils/authErrors";
+import { isChild, usualTeeth } from "../src/utils/childTeeth";
 import { settleOrDefer } from "../src/utils/settleOrDefer";
-
-/** A sheet closes in 220 ms. iOS shows only one modal at a time, so whatever
- * follows a sheet waits until it has gone. */
-const SHEET_GONE_MS = 300;
 
 export default function ProfilesScreen() {
   const { t } = useTranslation();
@@ -120,12 +118,33 @@ export default function ProfilesScreen() {
     }
   };
 
-  const handleAdd = async (name: string): Promise<boolean> => {
+  const handleAdd = async (
+    name: string,
+    birthDate: string | null,
+  ): Promise<boolean> => {
     setAdding(true);
     try {
-      const result = await settleOrDefer(addProfile(name));
+      const hasMilkTeeth = !!birthDate && isChild(birthDate);
+      const birth = hasMilkTeeth
+        ? usualTeeth(birthDate, new Date())
+        : birthDate
+          ? { birthDate }
+          : null;
+      const result = await settleOrDefer(addProfile(name, birth));
       if (result.done) {
-        await makeCurrent(result.value.id);
+        const { id } = result.value;
+        await makeCurrent(id);
+        if (hasMilkTeeth) {
+          clearTimeout(nextSheet.current);
+          nextSheet.current = setTimeout(
+            () =>
+              router.push({
+                pathname: "/profile/teeth",
+                params: { id, birthDate },
+              }),
+            SHEET_GONE_MS,
+          );
+        }
         // Loads the list if that had failed before.
         refresh();
       }
@@ -138,11 +157,11 @@ export default function ProfilesScreen() {
     }
   };
 
-  const handleImport = async ({ profile, skipped }: ParsedProfile) => {
+  const handleImport = async ({ profile, birth, skipped }: ParsedProfile) => {
     if (!user) throw new Error("Not authenticated");
     const name = profile.profileName || t("profiles.defaultImportedName");
     // One atomic write: a failed import cannot leave an empty profile behind.
-    const operation = createProfile(name, user.uid, profile.data).then(
+    const operation = createProfile(name, user.uid, profile.data, birth).then(
       async (id) => {
         invalidateProfileCache();
         await refresh();
@@ -246,6 +265,7 @@ export default function ProfilesScreen() {
         title={t("profiles.addTitle")}
         hint={t("profiles.addHint")}
         submitLabel={t("profiles.addSubmit")}
+        withBirthDate
         onSubmit={handleAdd}
         footer={
           <SheetLink

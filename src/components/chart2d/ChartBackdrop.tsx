@@ -7,14 +7,7 @@ import {
   RadialGradient,
   Stop,
 } from "react-native-svg";
-import { jawOf, type Jaw } from "./geometry";
-import { GUMS, TOOTH_SHAPES } from "./shapes";
-
-const teethOf = (jaw: Jaw) =>
-  TOOTH_SHAPES.filter((tooth) => jawOf(tooth.id) === jaw)
-    .map((tooth) => tooth.outline)
-    .join("");
-const TEETH = { upper: teethOf("upper"), lower: teethOf("lower") };
+import type { JawModel } from "./chartModel";
 
 /** Folds of the palate behind the front teeth. */
 const PALATE_FOLDS = [
@@ -29,11 +22,11 @@ const PALATE_FOLDS = [
 
 /** Gums and palate, with the shade the teeth cast on them. */
 export const ChartBackdrop = memo(function ChartBackdrop({
-  jaw,
+  jaw: { gum: gums, palate, folds, shade },
 }: {
-  jaw: Jaw;
+  jaw: JawModel;
 }) {
-  const [gum, middle, top] = GUMS[jaw];
+  const [gum, middle, top] = gums;
   return (
     <>
       <Defs>
@@ -45,6 +38,11 @@ export const ChartBackdrop = memo(function ChartBackdrop({
           <Stop offset="0" stopColor="#fffdf8" />
           <Stop offset="0.6" stopColor="#f8efe0" />
           <Stop offset="1" stopColor="#dcc7ab" />
+        </RadialGradient>
+        <RadialGradient id="milk" cx="0.45" cy="0.4" r="0.7">
+          <Stop offset="0" stopColor="#ffffff" />
+          <Stop offset="0.6" stopColor="#fbf8f3" />
+          <Stop offset="1" stopColor="#e3d8cb" />
         </RadialGradient>
         <RadialGradient id="socket" cx="0.5" cy="0.45" r="0.62">
           <Stop offset="0" stopColor="#9c4a50" />
@@ -70,34 +68,36 @@ export const ChartBackdrop = memo(function ChartBackdrop({
       <Path d={middle} fill="#fff" fillOpacity={0.08} />
       <Path d={top} fill="#fff" fillOpacity={0.09} />
 
-      {jaw === "upper" &&
-        GUMS.palate.map((outline) => (
-          <Path key={outline} d={outline} fill="#a83a45" fillOpacity={0.1} />
-        ))}
-      {jaw === "upper" &&
-        PALATE_FOLDS.map((fold) => (
-          <G key={fold} fill="none" strokeLinecap="round">
-            <Path
-              d={fold}
-              stroke="#8f2f3b"
-              strokeOpacity={0.22}
-              strokeWidth={0.9}
-            />
-            <Path
-              d={fold}
-              transform="translate(0 0.7)"
-              stroke="#fff"
-              strokeOpacity={0.14}
-              strokeWidth={0.6}
-            />
-          </G>
-        ))}
+      {palate.map((outline) => (
+        <Path key={outline} d={outline} fill="#a83a45" fillOpacity={0.1} />
+      ))}
+      {palate.length > 0 && (
+        <G transform={folds}>
+          {PALATE_FOLDS.map((fold) => (
+            <G key={fold} fill="none" strokeLinecap="round">
+              <Path
+                d={fold}
+                stroke="#8f2f3b"
+                strokeOpacity={0.22}
+                strokeWidth={0.9}
+              />
+              <Path
+                d={fold}
+                transform="translate(0 0.7)"
+                stroke="#fff"
+                strokeOpacity={0.14}
+                strokeWidth={0.6}
+              />
+            </G>
+          ))}
+        </G>
+      )}
 
       <G transform="translate(0 0.5)" fill="none" stroke="#7d1f2a">
         {[3.4, 2.2, 1.2].map((width) => (
           <Path
             key={width}
-            d={TEETH[jaw]}
+            d={shade}
             strokeOpacity={0.12}
             strokeWidth={width}
           />

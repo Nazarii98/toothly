@@ -20,21 +20,26 @@ import { useToothLabels } from "../hooks/useToothLabels";
 import { useAppTheme } from "../theme";
 import { hexToRgba, type ToothId, type ToothStatus } from "../types";
 import { UNKNOWN_COLOR } from "../utils/colors";
+import type { Dentition } from "../utils/dentition";
+import { placeOf, type PlaceId } from "../utils/teeth";
 import { AccessibleTeeth } from "./AccessibleTeeth";
+import {
+  chartOf,
+  type ChartModel,
+  type JawModel,
+  type ToothShape,
+} from "./chart2d/chartModel";
 import { ChartBackdrop } from "./chart2d/ChartBackdrop";
 import {
   CHART_HEIGHT,
   CHART_WIDTH,
   findTooth,
   JAW_BORDER,
-  jawOf,
   numberScale,
   placeChart,
-  TOOTH_SHAPES,
   type ChartView,
   type Jaw,
   type Placement,
-  type ToothShape,
 } from "./chart2d/geometry";
 import { ToothDrawing, type ToothKind } from "./chart2d/ToothDrawing";
 import { ToothNumbers } from "./chart2d/ToothNumbers";
@@ -44,10 +49,6 @@ import type { PresetName } from "./dental3d/engine/pose";
 import { PresetButtons } from "./PresetButtons";
 import { ToothArrows } from "./ToothArrows";
 
-const SHAPES = {
-  upper: TOOTH_SHAPES.filter((tooth) => jawOf(tooth.id) === "upper"),
-  lower: TOOTH_SHAPES.filter((tooth) => jawOf(tooth.id) === "lower"),
-};
 const ZOOM_MS = 360;
 
 type Props = {
@@ -61,6 +62,15 @@ type Props = {
   /** Teeth to point at with arrows: those changed on the viewed day. */
   markedTeeth?: ToothId[];
   selectedTooth: ToothId | null;
+  /**
+   * A child's teeth, or null for all 32. Then a touch reports the tooth that is
+   * there, or the one to come if the place is empty.
+   */
+  dentition?: Dentition | null;
+  /** Empty places that wait for a milk tooth, not for the permanent one. */
+  milkToCome?: PlaceId[];
+  /** For screen readers: what a touch does, if not opening the tooth card. */
+  touchHint?: string;
   /** The part of the mouth in view, shared with the 3D chart. */
   preset: PresetName;
   onChangePreset: (preset: PresetName) => void;
@@ -76,6 +86,7 @@ type JawProps = Pick<
   "teethStatuses" | "statusColors" | "markedTeeth" | "selectedTooth"
 > & {
   jaw: Jaw;
+  model: JawModel;
   /** Points per unit of the canvas. */
   unit: number;
   /** Height of the tooth numbers in points. */
@@ -86,6 +97,7 @@ type JawProps = Pick<
 /** One jaw with its numbers and arrows, at its place on the whole canvas. */
 const JawDrawing = memo(function JawDrawing({
   jaw,
+  model,
   unit,
   numberSize,
   teethStatuses,
@@ -95,12 +107,16 @@ const JawDrawing = memo(function JawDrawing({
   pressedTooth,
 }: JawProps) {
   const { colors } = useAppTheme();
-  const shapes = SHAPES[jaw];
+  const shapes = model.teeth;
   const top = jaw === "upper" ? 0 : JAW_BORDER;
   const tall = jaw === "upper" ? JAW_BORDER : CHART_HEIGHT - JAW_BORDER;
   const marked = useMemo(
-    () => markedTeeth?.filter((id) => jawOf(id) === jaw) ?? [],
-    [markedTeeth, jaw],
+    () =>
+      shapes.filter((tooth) =>
+        // The tooth that fell out on this day has left an empty place.
+        markedTeeth?.some((id) => placeOf(id) === placeOf(tooth.id)),
+      ),
+    [markedTeeth, shapes],
   );
 
   const colorOf = (status: ToothStatus) =>
@@ -115,6 +131,11 @@ const JawDrawing = memo(function JawDrawing({
   );
 
   const selected = shapes.find((tooth) => tooth.id === selectedTooth);
+  // Neighbours cover the outline of a tooth to come, never the other way round.
+  const others = [
+    ...shapes.filter((tooth) => tooth.empty),
+    ...shapes.filter((tooth) => !tooth.empty),
+  ].filter((tooth) => tooth !== selected);
 
   const drawTooth = (shape: ToothShape) => {
     const status = teethStatuses[shape.id];
@@ -169,8 +190,8 @@ const JawDrawing = memo(function JawDrawing({
             );
           })}
         </Defs>
-        <ChartBackdrop jaw={jaw} />
-        {shapes.map((shape) => shape !== selected && drawTooth(shape))}
+        <ChartBackdrop jaw={model} />
+        {others.map(drawTooth)}
         {/* Last, so that the neighbours do not cover its ring. */}
         {selected && (
           <>
@@ -187,6 +208,7 @@ const JawDrawing = memo(function JawDrawing({
               strokeWidth={1.8}
               strokeLinejoin="round"
             />
+            {selected.empty && <Path d={selected.outline} fill="url(#gum)" />}
             {drawTooth(selected)}
           </>
         )}
@@ -251,6 +273,9 @@ export const DentalChart = memo(function DentalChart({
   statusColors,
   markedTeeth,
   selectedTooth,
+  dentition,
+  milkToCome,
+  touchHint,
   onSelectTooth,
   preset,
   onChangePreset,
@@ -260,7 +285,20 @@ export const DentalChart = memo(function DentalChart({
   hidden?: boolean;
 }) {
   const still = useReduceMotion();
-  const labels = useToothLabels(teethStatuses, statusLabels, markedTeeth);
+  const chart = useMemo(
+    () => chartOf(dentition, milkToCome),
+    [dentition, milkToCome],
+  );
+  const shown = useMemo(
+    () => [...chart.upper.teeth, ...chart.lower.teeth],
+    [chart],
+  );
+  const labels = useToothLabels(
+    teethStatuses,
+    statusLabels,
+    markedTeeth,
+    shown,
+  );
   const [pressedTooth, setPressedTooth] = useState<ToothId | null>(null);
   // The flat chart has no front view.
   const view: ChartView = preset === "front" ? "both" : preset;
@@ -342,6 +380,7 @@ export const DentalChart = memo(function DentalChart({
 
   const touchedTooth = ({ nativeEvent }: GestureResponderEvent) =>
     findTooth(
+      chart,
       (nativeEvent.locationX - place.left) / place.unit,
       (nativeEvent.locationY - place.top) / place.unit,
       view,
@@ -354,7 +393,9 @@ export const DentalChart = memo(function DentalChart({
         unit={unit}
         // In the smaller view of both jaws the numbers get their normal size.
         numberSize={(NUMBER_SIZE * numberScale(bothUnit) * unit) / bothUnit}
+        chart={chart}
         labels={labels}
+        touchHint={touchHint}
         teethStatuses={teethStatuses}
         statusColors={statusColors}
         markedTeeth={markedTeeth}
@@ -376,16 +417,20 @@ export const DentalChart = memo(function DentalChart({
   );
 });
 
-type CanvasProps = Omit<JawProps, "jaw"> & {
+type CanvasProps = Omit<JawProps, "jaw" | "model"> & {
   motion: Motion;
+  chart: ChartModel;
   labels: Record<ToothId, string>;
+  touchHint?: string;
   onSelectTooth: Props["onSelectTooth"];
 };
 
 /** Everything that moves. Does not render again when only the view changes. */
 const Canvas = memo(function Canvas({
   motion,
+  chart,
   labels,
+  touchHint,
   onSelectTooth,
   ...drawing
 }: CanvasProps) {
@@ -415,12 +460,14 @@ const Canvas = memo(function Canvas({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <JawDrawing jaw={jaw} {...drawing} />
+            <JawDrawing jaw={jaw} model={chart[jaw]} {...drawing} />
           </Animated.View>
         ))}
         <AccessibleTeeth
+          chart={chart}
           labels={labels}
           selectedTooth={selectedTooth}
+          touchHint={touchHint}
           onSelectTooth={onSelectTooth}
         />
       </Animated.View>

@@ -1,4 +1,4 @@
-import { HEALTHY_STATUS } from "./types";
+import { clearsState } from "./types";
 import type { AppData, ToothId, ToothStatus } from "./types";
 
 type StatusChange = { at: number; status: ToothStatus };
@@ -44,7 +44,7 @@ export function getStatusesAt(
   for (const [toothId, list] of Object.entries(history.changes)) {
     const change =
       atMs === null ? list[0] : list.find((item) => item.at <= atMs);
-    if (change && change.status !== HEALTHY_STATUS) {
+    if (change && !clearsState(change.status)) {
       result[toothId] = change.status;
     }
   }

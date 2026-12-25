@@ -3,7 +3,8 @@ import { Picker } from "@expo/ui/swift-ui";
 import { frame, glassEffect, padding } from "@expo/ui/swift-ui/modifiers";
 import type { SegmentedSwitchProps } from "./SegmentedSwitch.types";
 
-const INSET = 6;
+/** Around the native control, which is 32 high. */
+const INSET = 7;
 
 /** For use inside a SwiftUI `Host`. */
 export function SegmentedPicker({

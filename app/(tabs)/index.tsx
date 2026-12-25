@@ -41,6 +41,8 @@ import {
 import { ToothCard } from "../../src/components/ToothCard";
 import { jawOf } from "../../src/components/chart2d/geometry";
 import type { PresetName } from "../../src/components/dental3d/engine/pose";
+import { TAB_HEADER_BAR_HEIGHT } from "../../src/components/TabHeader";
+import { useTabBarInset } from "../../src/hooks/useTabBarClearance";
 import { useWarm3D } from "../../src/hooks/useWarm3D";
 import { useChartPreferences } from "../../src/hooks/useChartPreferences";
 import { useProfileData } from "../../src/hooks/useProfileData";
@@ -49,11 +51,20 @@ import { setCurrentProfileId } from "../../src/store/profileStore";
 import { authErrorMessage } from "../../src/utils/authErrors";
 import { formatLongDate } from "../../src/utils/recordForm";
 import type { ToothId, ToothStatus } from "../../src/types";
+import { milkPlaces, toothIn } from "../../src/utils/childTeeth";
+import { dentitionAt, toothToCome } from "../../src/utils/dentition";
+import {
+  isMilkTooth,
+  milkToothOf,
+  placeOf,
+  type PlaceId,
+} from "../../src/utils/teeth";
 
 const MIN_CHART_HEIGHT = 360;
 /** On a small phone, so that the tooth card fits without scrolling. */
 const MIN_CHART_HEIGHT_SMALL = 280;
-const CONTENT_TOP = 8;
+/** The header above has some space of its own. */
+const CONTENT_TOP = 1;
 /** Longer than iOS takes to add the tab bar to the insets after the start. */
 const INSETS_SETTLE_MS = 120;
 const SLOT_MARGIN = 8;
@@ -86,6 +97,7 @@ function ChartContent() {
     profiles,
     profileId,
     profileName,
+    child,
     statusMaps,
     error,
     reload,
@@ -95,17 +107,30 @@ function ChartContent() {
   // them before the reset below.
   const [selection, setSelection] = useState<{
     profileId: string | null;
-    toothId: ToothId;
+    place: PlaceId;
   } | null>(null);
   // Day being viewed in history mode.
   const [viewed, setViewed] = useState<{
     profileId: string | null;
     day: number;
   } | null>(null);
-  const { view, changeView, leaveBroken3D, showHint, dismissHint } =
-    useChartPreferences();
-  const { warm, drop3D, proven3D } = useWarm3D(view);
+  const {
+    view: preferredView,
+    changeView,
+    leaveBroken3D,
+    showHint,
+    dismissHint,
+  } = useChartPreferences();
+  // There are no milk teeth in 3D; the choice is kept for other profiles.
+  const isChild = !!child;
+  const view = isChild ? "2d" : preferredView;
+  const { warm, drop3D, proven3D } = useWarm3D(isChild ? null : view);
   const [shown3D, setShown3D] = useState(false);
+  useEffect(() => {
+    if (!isChild || !warm) return;
+    drop3D();
+    setShown3D(false);
+  }, [isChild, warm, drop3D]);
   /** The same in 2D and 3D, so that switching shows the same teeth. */
   const [preset, setPreset] = useState<PresetName>("both");
   const handle3DError = () => {
@@ -118,6 +143,7 @@ function ChartContent() {
   const [scrollHeight, setScrollHeight] = useState(0);
   const [chartArea, setChartArea] = useState({ width: 0, height: 0 });
   const panelHeight = useHistoryPanelHeight();
+  const bottomInset = useTabBarInset();
   // The first insets come without the native tab bar; showing the chart then
   // would make it shrink a moment later.
   const [insetsSettled, setInsetsSettled] = useState(false);
@@ -126,7 +152,7 @@ function ChartContent() {
     if (insetsSettled) return;
     const timer = setTimeout(() => setInsetsSettled(true), INSETS_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [insetsSettled, insets.top, insets.bottom]);
+  }, [insetsSettled, insets.top, bottomInset]);
 
   useEffect(() => {
     setViewed(null);
@@ -155,6 +181,23 @@ function ChartContent() {
     [history, viewedDay, currentStatuses],
   );
 
+  const dentition = useMemo(
+    () => dentitionAt(teeth ?? {}, child, viewedDay),
+    [teeth, child, viewedDay],
+  );
+
+  const milkToCome = useMemo(
+    () =>
+      child && dentition
+        ? milkPlaces(
+            dentition,
+            (place) =>
+              toothToCome(place, teeth ?? {}, child, viewedDay) !== place,
+          )
+        : undefined,
+    [teeth, child, dentition, viewedDay],
+  );
+
   // Stable while the day is the same, so its arrows play their nudge once.
   const markedTeeth = useMemo(
     () =>
@@ -165,14 +208,29 @@ function ChartContent() {
   );
 
   const hasData = data !== null;
-  const selectedTooth =
-    hasData && selection?.profileId === profileId ? selection.toothId : null;
+  const selectedPlace =
+    hasData &&
+    selection?.profileId === profileId &&
+    (!dentition || dentition[selection.place])
+      ? selection.place
+      : null;
+  // Follows the place: the tooth in it may fall out or come out meanwhile.
+  const standingTooth =
+    selectedPlace && dentition
+      ? toothIn(dentition, selectedPlace)
+      : selectedPlace;
+  const isEmptyPlace = selectedPlace !== null && standingTooth === null;
+  /** The tooth that is selected; in an empty place the one to come. */
+  const cardTooth =
+    isEmptyPlace && child
+      ? toothToCome(selectedPlace, teeth ?? {}, child, viewedDay)
+      : standingTooth;
   const selectTooth = useCallback(
     (toothId: ToothId | null) =>
       setSelection((current) =>
-        !hasData || toothId === null || toothId === current?.toothId
+        !hasData || toothId === null || placeOf(toothId) === current?.place
           ? null
-          : { profileId, toothId },
+          : { profileId, place: placeOf(toothId) },
       ),
     [profileId, hasData],
   );
@@ -186,7 +244,7 @@ function ChartContent() {
     setViewed(index === null ? null : { profileId, day: days[index] });
 
   // Android's back button closes the card, then history, and only then the app.
-  const isToothOpen = selectedTooth !== null;
+  const isToothOpen = selectedPlace !== null;
   useFocusEffect(
     useCallback(() => {
       if (!isToothOpen && !isPast) return;
@@ -213,8 +271,8 @@ function ChartContent() {
   };
 
   const handleStatusSelect = (status: ToothStatus) => {
-    if (!selectedTooth || status === currentStatuses[selectedTooth]) return;
-    changeStatus(selectedTooth, status);
+    if (!cardTooth || status === currentStatuses[cardTooth]) return;
+    changeStatus(cardTooth, status);
     AccessibilityInfo.announceForAccessibility(
       t("chart.statusSet", { status: statusMaps.labels[status] }),
     );
@@ -225,6 +283,12 @@ function ChartContent() {
     forget();
     router.push(href);
   };
+
+  const countRecords = (id: ToothId) => teeth?.[id]?.events.length ?? 0;
+  // An empty place has the records of the tooth that was there.
+  const lostTooth = isEmptyPlace ? milkToothOf(selectedPlace) : null;
+  const recordsTooth =
+    lostTooth && countRecords(lostTooth) > 0 ? lostTooth : cardTooth;
 
   const hintHeight = useChartHintHeight();
   // The card floats over whole cards only: the history slot and the hint.
@@ -237,7 +301,7 @@ function ChartContent() {
     CONTENT_TOP -
     SLOT_MARGIN -
     toothCardHeight -
-    insets.bottom -
+    bottomInset -
     8;
   // The same with and without the card, so that the chart does not jump.
   const minChartHeight =
@@ -252,22 +316,26 @@ function ChartContent() {
   const scroller = useRef<ScrollView>(null);
   const scrollOffset = useRef(0);
   const historySlot = useRef<View>(null);
-  const visibleBottom = window.height - insets.bottom - 8;
+  const visibleHeight = scrollHeight - bottomInset - 8;
   useEffect(() => {
     if (!isToothOpen) return;
-    historySlot.current?.measureInWindow((_x, y) => {
-      const hidden = y + toothCardHeight - visibleBottom;
-      if (hidden > 1) {
-        scroller.current?.scrollTo({ y: scrollOffset.current + hidden });
-      }
-    });
-  }, [isToothOpen, toothCardHeight, visibleBottom]);
+    scroller.current
+      ?.getNativeScrollRef()
+      ?.measureInWindow((_x: number, top: number) => {
+        historySlot.current?.measureInWindow((_slotX, y) => {
+          const hidden = y - top + toothCardHeight - visibleHeight;
+          if (hidden > 1) {
+            scroller.current?.scrollTo({ y: scrollOffset.current + hidden });
+          }
+        });
+      });
+  }, [isToothOpen, toothCardHeight, visibleHeight]);
 
   // The arrows of another day must not point at teeth that are out of view.
   useEffect(() => {
     setPreset((current) =>
       (current === "upper" || current === "lower") &&
-      markedTeeth?.some((id) => jawOf(id) !== current)
+      markedTeeth?.some((id) => jawOf(placeOf(id)) !== current)
         ? "both"
         : current,
     );
@@ -281,7 +349,9 @@ function ChartContent() {
     statusLabels: statusMaps.labels,
     statusColors: statusMaps.borderColors,
     markedTeeth,
-    selectedTooth,
+    selectedTooth: cardTooth,
+    dentition,
+    milkToCome,
     onSelectTooth: selectTooth,
     preset,
     onChangePreset: setPreset,
@@ -297,7 +367,7 @@ function ChartContent() {
         styles.container,
         {
           backgroundColor: colors.bg,
-          paddingTop: insets.top + 8,
+          paddingTop: insets.top,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
@@ -308,7 +378,7 @@ function ChartContent() {
           profiles={profiles}
           currentProfileId={profileId}
           profileName={profileName}
-          view={view}
+          view={isChild ? null : view}
           onSelectProfile={selectProfile}
           onManageProfiles={() => router.push("/profiles")}
           onChangeView={changeView}
@@ -329,7 +399,7 @@ function ChartContent() {
           contentContainerStyle={[
             styles.content,
             isWide && styles.contentWide,
-            { paddingBottom: insets.bottom + 8 },
+            { paddingBottom: bottomInset + 8 },
           ]}
           contentInsetAdjustmentBehavior="never"
           alwaysBounceVertical={false}
@@ -361,7 +431,7 @@ function ChartContent() {
               >
                 <DentalChart {...flatProps.current} hidden={hides2D} />
               </View>
-              {warm && chartArea.width > 0 && (
+              {warm && !isChild && chartArea.width > 0 && (
                 <View
                   style={styles.chartCenter}
                   pointerEvents={shown3D ? "box-none" : "none"}
@@ -444,14 +514,17 @@ function ChartContent() {
                 </View>
               )}
 
-              {selectedTooth !== null && (
+              {cardTooth !== null && recordsTooth !== null && (
                 <View style={styles.toothCard}>
                   <ToothCard
-                    toothId={selectedTooth}
+                    toothId={cardTooth}
+                    recordsToothId={recordsTooth}
+                    isEmptyPlace={isEmptyPlace}
+                    canFallOut={isChild && isMilkTooth(cardTooth)}
                     height={toothCardHeight}
-                    status={displayStatuses[selectedTooth]}
+                    status={displayStatuses[cardTooth]}
                     statusMaps={statusMaps}
-                    recordCount={teeth?.[selectedTooth]?.events.length ?? 0}
+                    recordCount={countRecords(recordsTooth)}
                     pastDate={
                       viewedDay === null
                         ? null
@@ -459,13 +532,16 @@ function ChartContent() {
                     }
                     canEdit={canEdit}
                     canUndo={
-                      canEdit && !isPast && undoableTooth === selectedTooth
+                      canEdit &&
+                      !isPast &&
+                      undoableTooth !== null &&
+                      placeOf(undoableTooth) === selectedPlace
                     }
                     onChangeStatus={handleStatusSelect}
                     onUndo={undo}
-                    onOpenRecords={() => leaveTo(`/tooth/${selectedTooth}`)}
+                    onOpenRecords={() => leaveTo(`/tooth/${recordsTooth}`)}
                     onAddRecord={() =>
-                      leaveTo(`/add-record?toothId=${selectedTooth}`)
+                      leaveTo(`/add-record?toothId=${cardTooth}`)
                     }
                     onClose={() => setSelection(null)}
                   />
@@ -482,7 +558,11 @@ function ChartContent() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   // The buttons' shadows fall on the chart; the opaque 3D view would cut them.
-  topBar: { zIndex: 1 },
+  topBar: {
+    zIndex: 1,
+    height: TAB_HEADER_BAR_HEIGHT,
+    justifyContent: "center",
+  },
   scroll: { flex: 1 },
   content: { flexGrow: 1, paddingTop: CONTENT_TOP },
   contentWide: { flexDirection: "row" },

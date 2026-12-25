@@ -59,7 +59,9 @@
     "noRecords": "Acta nulla adhuc",
     "noRecordsHint": "Adde primum actum de curatione vel inspectione",
     "addRecord": "Addere actum",
-    "notFound": "Dens talis non est"
+    "notFound": "Dens talis non est",
+    "notYet": "Nondum erupit",
+    "historyOf": "Historia dentis {{id}}"
   },
   "record": {
     "addTitle": "Actum novum",
@@ -104,8 +106,8 @@
     "emptyHint": "Adde primam proceduram generalem"
   },
   "history": {
-    "year": "Annus",
-    "all": "Omnia",
+    "yearHint": "Annum elige",
+    "all": "Omnes anni",
     "empty": "Hic acta de dentibus et curationibus apparebunt",
     "noDate": "Sine die notato",
     "months": [
@@ -192,7 +194,21 @@
     "rename": "Renominare",
     "open": "Hoc profilum aperire",
     "unavailable": "Hoc profilum non iam praesto est.",
-    "deleteButton": "Profilum delere"
+    "deleteButton": "Profilum delere",
+    "birthDate": "Dies natalis",
+    "birthDateNotSet": "Non indicatus",
+    "birthDateHint": "Infanti schema dentes deciduos ostendit.",
+    "birthDateClear": "Diem removere",
+    "birthDateRemove": "Removere",
+    "birthDateRemoveTitle": "Diem natalem removere?",
+    "birthDateRemoveMessage": "Schema iterum 32 dentes ostendet. Acta manebunt.",
+    "birthDateError": "Dies natalis servari non potuit.",
+    "teethNow": "Dentes nunc",
+    "teethUsual": "Hoc in hac aetate solitum est. Tange dentem ut corrigas.",
+    "teethCorrect": "Tange dentem ut corrigas.",
+    "teethTouchHint": "Mutat: dens lacteus, locus vacuus aut dens permanens",
+    "teethLocked": "De hoc dente acta iam sunt. In schemate eum muta.",
+    "teethError": "Dentes servari non potuerunt."
   },
   "statuses": {
     "toothStatuses": "Status dentis",
@@ -294,7 +310,9 @@
     "pain": "Dolor",
     "chipped": "Fractus",
     "implant": "Implantatum",
-    "other": "Aliud"
+    "other": "Aliud",
+    "shed": "Excidit",
+    "erupted": "Erupit"
   },
   "categoryLabels": {
     "checkup": "Inspectio",
@@ -356,5 +374,12 @@
     "6": "Molaris primus",
     "7": "Molaris secundus",
     "8": "Molaris tertius (dens sapientiae)"
+  },
+  "milkToothNames": {
+    "1": "Incisivus medialis deciduus",
+    "2": "Incisivus lateralis deciduus",
+    "3": "Caninus deciduus",
+    "4": "Molaris deciduus primus",
+    "5": "Molaris deciduus secundus"
   }
 }

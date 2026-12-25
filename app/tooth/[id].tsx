@@ -23,7 +23,16 @@ import { formatDay } from "../../src/utils/historyItems";
 import { firstParam } from "../../src/utils/recordForm";
 import { saveInBackground } from "../../src/utils/saveInBackground";
 import { describeState } from "../../src/utils/toothState";
-import { ALL_TOOTH_IDS, getCurrentStatus } from "../../src/types";
+import { statusMapsFor, toothIn } from "../../src/utils/childTeeth";
+import { dentitionAt } from "../../src/utils/dentition";
+import {
+  isMilkTooth,
+  isToothId,
+  placeOf,
+  quadrantName,
+  toothName,
+} from "../../src/utils/teeth";
+import { ERUPTED_STATUS, getCurrentStatus, SHED_STATUS } from "../../src/types";
 import type { ToothStatus } from "../../src/types";
 
 export default function ToothDetailScreen() {
@@ -39,6 +48,7 @@ export default function ToothDetailScreen() {
     data,
     items,
     canEdit,
+    child,
     statusMaps,
     describe,
     openItem,
@@ -52,7 +62,7 @@ export default function ToothDetailScreen() {
     [items, toothId],
   );
 
-  if (!ALL_TOOTH_IDS.includes(toothId)) {
+  if (!isToothId(toothId)) {
     return (
       <>
         <Stack.Screen options={{ title: t("common.tooth") }} />
@@ -76,8 +86,25 @@ export default function ToothDetailScreen() {
     );
   }
 
-  const currentStatus = getCurrentStatus(data?.teeth[toothId]);
-  const state = describeState(currentStatus, statusMaps, t);
+  const teeth = data?.teeth ?? {};
+  const currentStatus = getCurrentStatus(teeth[toothId]);
+  const dentition = dentitionAt(teeth, child, null);
+  const isThere =
+    !dentition || toothIn(dentition, placeOf(toothId)) === toothId;
+  const childMaps = statusMapsFor(toothId, statusMaps, teeth, child);
+  const canStillCome = childMaps.options[0][0] === ERUPTED_STATUS;
+  // A permanent tooth that is there cannot come out again.
+  const pickerMaps = isThere && !isMilkTooth(toothId) ? statusMaps : childMaps;
+  // Without a record of its own, a missing tooth must not look healthy.
+  const state =
+    isThere || currentStatus
+      ? describeState(currentStatus, statusMaps, t)
+      : {
+          label: canStillCome
+            ? t("tooth.notYet")
+            : statusMaps.labels[SHED_STATUS],
+          color: undefined,
+        };
 
   const handleStatusChange = (status: ToothStatus) => {
     setPickerVisible(false);
@@ -107,7 +134,7 @@ export default function ToothDetailScreen() {
           alwaysBounceVertical={false}
         >
           <Text style={[styles.toothName, { color: colors.textSecondary }]}>
-            {`${t(`toothNames.${toothId[1]}`)} · ${t(`quadrantLabels.${toothId[0]}`)}`}
+            {`${toothName(toothId, t)} · ${quadrantName(toothId, t)}`}
           </Text>
 
           {!data ? (
@@ -257,7 +284,7 @@ export default function ToothDetailScreen() {
         onClose={() => setPickerVisible(false)}
         title={t("tooth.stateToday")}
         selected={currentStatus}
-        maps={statusMaps}
+        maps={pickerMaps}
         onSelect={handleStatusChange}
       />
 
