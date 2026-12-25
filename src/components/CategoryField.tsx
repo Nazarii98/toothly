@@ -1,48 +1,39 @@
-import React, { useState } from "react";
+import React from "react";
+import { View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { FormCard, PickerField } from "./RecordForm";
-import { StatusPickerModal } from "./StatusPickerModal";
-import type { StatusMaps } from "../types";
+import { FormCard } from "./RecordForm";
+import { TypeChips } from "./TypeChips";
+import { optionsWith, type StatusMaps } from "../types";
 
 type Props = {
-  label: string;
   value: string;
+  /** The type the edited procedure is saved with; offered whatever it is. */
+  stored?: string;
   onChange: (value: string) => void;
   maps: StatusMaps;
   disabled?: boolean;
 };
 
-/** Type of a whole-mouth procedure: a card with its picker. */
+/** Type of a whole-mouth procedure. */
 export function CategoryField({
-  label,
   value,
+  stored,
   onChange,
   maps,
   disabled,
 }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-
   return (
-    <FormCard title={label}>
-      <PickerField
-        label={label}
-        value={maps.labels[value] ?? t("statuses.deletedCategory")}
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-      />
-      <StatusPickerModal
-        visible={open}
-        onClose={() => setOpen(false)}
-        title={label}
-        selected={value}
-        maps={maps}
-        onSelect={(v) => {
-          onChange(v);
-          setOpen(false);
-        }}
-        showColors={false}
-      />
+    <FormCard>
+      <View accessibilityRole="radiogroup">
+        <TypeChips
+          title={t("global.typeLabel")}
+          options={optionsWith(maps, stored, t("statuses.deletedCategory"))}
+          selected={value}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </View>
     </FormCard>
   );
 }

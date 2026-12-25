@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import i18n, { LANGUAGES } from "../i18n";
 import type { StatusMaps, ToothId } from "../types";
 import { toothName } from "./teeth";
 
@@ -53,16 +54,6 @@ export const formatShortDate = (d: Date, language: string): string =>
     year: "numeric",
   });
 
-export function formatShortDateTime(iso: string, language: string): string {
-  return parseDate(iso).toLocaleDateString(numericLocale(language), {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 /**
  * A custom item picked in an open form can be deleted before saving (on the
  * manage screen or another device); saving it would leave a dangling id.
@@ -82,4 +73,18 @@ export function toothTitle(toothId: ToothId, t: TFunction): string {
   return [`${t("common.tooth")} ${toothId}`, toothName(toothId, t)]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Whether a procedure is only called by the name of its type, in any language. */
+export function isTypeName(
+  title: string,
+  type: string,
+  { labels }: StatusMaps,
+): boolean {
+  return [
+    labels[type],
+    ...LANGUAGES.map(({ code }) =>
+      i18n.t(`globalProcedureTypes.${type}`, { lng: code }),
+    ),
+  ].includes(title.trim());
 }

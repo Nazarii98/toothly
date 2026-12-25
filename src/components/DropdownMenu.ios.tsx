@@ -30,7 +30,7 @@ export function GlassMenu({
   sections,
   selectedKey,
   onSelect,
-  footer,
+  actions,
 }: DropdownMenuProps) {
   const { colors } = useAppTheme();
   // SwiftUI would wrap a long label and push what is beside it off screen.
@@ -81,11 +81,17 @@ export function GlassMenu({
             buttons
           );
         })}
-        {footer ? (
+        {actions ? (
           <Section>
-            <Button systemImage="gearshape" onPress={footer.onPress}>
-              {footer.label}
-            </Button>
+            {actions.map((action) => (
+              <Button
+                key={action.label}
+                systemImage={action.iosIcon}
+                onPress={action.onPress}
+              >
+                {action.label}
+              </Button>
+            ))}
           </Section>
         ) : null}
       </ContextMenu.Items>

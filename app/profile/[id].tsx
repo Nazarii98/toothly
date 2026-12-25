@@ -28,14 +28,12 @@ import {
   getProfilesSnapshot,
   invalidateProfileCache,
   isOwnProfile,
-  setCurrentProfileId,
   subscribeToProfiles,
   updateProfile,
   updateProfileBirth,
   type Profile,
 } from "../../src/store/profileStore";
 import { revokeAccess } from "../../src/store/firestoreService";
-import { SheetButton } from "../../src/components/SheetButton";
 import {
   SettingsRow,
   SettingsSection,
@@ -47,11 +45,15 @@ import { ProfileMembers } from "../../src/components/profiles/ProfileMembers";
 import { ProfileNameSheet } from "../../src/components/profiles/ProfileNameSheet";
 import { SHEET_GONE_MS } from "../../src/components/profiles/timing";
 import { authErrorMessage } from "../../src/utils/authErrors";
-import { isChild, parseBirthDate } from "../../src/utils/childTeeth";
+import {
+  isChild,
+  parseBirthDate,
+  usualTeeth,
+} from "../../src/utils/childTeeth";
 import { firstParam, formatShortDate } from "../../src/utils/recordForm";
 import { settleOrDefer } from "../../src/utils/settleOrDefer";
 
-type Shown = { profile: Profile; isCurrent: boolean; canDelete: boolean };
+type Shown = { profile: Profile; canDelete: boolean };
 
 export default function ProfileScreen() {
   const { t, i18n } = useTranslation();
@@ -62,7 +64,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useStableHeaderHeight();
   const id = firstParam(useLocalSearchParams<{ id: string }>().id);
-  const { profiles, currentId } = useSyncExternalStore(
+  const { profiles } = useSyncExternalStore(
     subscribeToProfiles,
     getProfilesSnapshot,
   );
@@ -74,7 +76,6 @@ export default function ProfileScreen() {
   const afterSheet = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const [opening, runOpen] = useBusy();
   const [, runRemoval] = useBusy();
   /** The page as it was when deleting or leaving began: the profile disappears
    * from the store before the page is closed. */
@@ -84,7 +85,6 @@ export default function ProfileScreen() {
   const live: Shown | null = found
     ? {
         profile: found,
-        isCurrent: currentId === id,
         canDelete: (profiles?.filter(isOwnProfile).length ?? 0) > 1,
       }
     : null;
@@ -133,33 +133,12 @@ export default function ProfileScreen() {
     );
   }
 
-  const { profile, isCurrent, canDelete } = shown;
+  const { profile, canDelete } = shown;
   const isOwn = isOwnProfile(profile);
   const canExport = isOwn || profile.role === "editor";
-  const subtitle = [
-    isCurrent && t("profiles.current"),
-    !isOwn &&
-      t(
-        profile.role === "editor"
-          ? "profiles.editorBadge"
-          : "profiles.viewerBadge",
-      ),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const showError = (key: string, e?: unknown) =>
     Alert.alert(t("common.error"), authErrorMessage(e, t, key));
-
-  const handleOpen = () =>
-    runOpen(async () => {
-      try {
-        await setCurrentProfileId(profile.id);
-        router.dismissTo("/");
-      } catch (e) {
-        showError("profiles.switchError", e);
-      }
-    });
 
   const handleRename = async (name: string) => {
     try {
@@ -171,37 +150,36 @@ export default function ProfileScreen() {
     }
   };
 
-  const openTeeth = (birthDate?: string) =>
+  /** `usual`: they were filled in for the age and nobody has checked them. */
+  const openTeeth = (usual = false) =>
     router.push({
       pathname: "/profile/teeth",
-      params: { id: profile.id, ...(birthDate && { birthDate }) },
+      params: { id: profile.id, ...(usual && { usual: "1" }) },
     });
 
   const handleBirthDate = async (birthDate: string | null) => {
     const { child } = profile;
-    if (birthDate && !child && isChild(birthDate)) {
-      // Saved there, together with the teeth.
-      clearTimeout(afterSheet.current);
-      afterSheet.current = setTimeout(
-        () => openTeeth(birthDate),
-        SHEET_GONE_MS,
-      );
-      return true;
-    }
+    const becomesChild = !!birthDate && !child && isChild(birthDate);
     // The teeth of a child who has grown up since are kept.
     const keepsTeeth =
       !!child &&
       !!birthDate &&
       (isChild(birthDate) || !isChild(child.birthDate));
     try {
-      await settleOrDefer(
+      const { done } = await settleOrDefer(
         updateProfileBirth(
           profile.id,
-          birthDate
-            ? { birthDate, ...(keepsTeeth && { start: child.start }) }
-            : null,
+          becomesChild
+            ? usualTeeth(birthDate, new Date())
+            : birthDate
+              ? { birthDate, ...(keepsTeeth && { start: child.start }) }
+              : null,
         ),
       );
+      if (becomesChild && done) {
+        clearTimeout(afterSheet.current);
+        afterSheet.current = setTimeout(() => openTeeth(true), SHEET_GONE_MS);
+      }
       return true;
     } catch (e) {
       showError("profiles.birthDateError", e);
@@ -220,7 +198,7 @@ export default function ProfileScreen() {
         return;
       }
       // The user may have gone back already.
-      if (navigation.isFocused()) router.dismissTo("/profiles");
+      if (navigation.isFocused()) router.dismissTo("/");
       else setRemoving(null);
     });
 
@@ -277,13 +255,16 @@ export default function ProfileScreen() {
       >
         {/* Nothing can be changed while the profile is being removed. */}
         <View
+          // Without a view of its own Android would create one when `removing` is
+          // set, and crash while moving the rows into it.
+          collapsable={false}
           style={removing && styles.inactive}
           pointerEvents={removing ? "none" : "auto"}
           accessibilityElementsHidden={!!removing}
           importantForAccessibility={removing ? "no-hide-descendants" : "auto"}
         >
           <View style={styles.top}>
-            <ProfileAvatar name={profile.name} strong={isCurrent} size={88} />
+            <ProfileAvatar name={profile.name} strong size={88} />
             <Text
               style={[styles.name, { color: colors.text }]}
               numberOfLines={2}
@@ -291,22 +272,16 @@ export default function ProfileScreen() {
             >
               {profile.name}
             </Text>
-            {!!subtitle && (
+            {!isOwn && (
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                {subtitle}
+                {t(
+                  profile.role === "editor"
+                    ? "profiles.editorBadge"
+                    : "profiles.viewerBadge",
+                )}
               </Text>
             )}
           </View>
-
-          {!isCurrent && (
-            <View style={styles.open}>
-              <SheetButton
-                label={t("profiles.open")}
-                busy={opening}
-                onPress={handleOpen}
-              />
-            </View>
-          )}
 
           {isOwn && <ProfileMembers key={profile.id} profileId={profile.id} />}
 
@@ -411,7 +386,6 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   subtitle: { fontSize: 15, textAlign: "center", marginTop: 4 },
-  open: { marginBottom: 24 },
   inactive: { opacity: 0.5 },
   removing: { height: 54 },
   state: { alignItems: "center", justifyContent: "center", padding: 24 },

@@ -5,13 +5,15 @@ import { isOwnProfile, type Profile } from "../store/profileStore";
 
 const toItem = ({ id, name }: Profile) => ({ key: id, label: name });
 
-/** The menu that switches between the profiles. */
+/** The menu that switches between the profiles, opens the page of the current
+ * one and adds a new one. */
 export function useProfileMenu({
   profiles,
   currentProfileId,
   profileName,
   onSelectProfile,
-  onManageProfiles,
+  onOpenProfile,
+  onAddProfile,
 }: ChartTopBarProps): DropdownMenuProps {
   const { t } = useTranslation();
   const shared = profiles.filter((p) => !isOwnProfile(p)).map(toItem);
@@ -28,6 +30,19 @@ export function useProfileMenu({
     ],
     selectedKey: currentProfileId,
     onSelect: onSelectProfile,
-    footer: { label: t("chart.manageProfiles"), onPress: onManageProfiles },
+    actions: [
+      {
+        label: t("chart.profileSettings"),
+        iosIcon: "gearshape",
+        androidIcon: "settings-outline",
+        onPress: onOpenProfile,
+      },
+      {
+        label: t("profiles.addProfileButton"),
+        iosIcon: "plus",
+        androidIcon: "add",
+        onPress: onAddProfile,
+      },
+    ],
   };
 }

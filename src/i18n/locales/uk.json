@@ -13,7 +13,6 @@
     "fillAllFields": "Заповніть всі поля",
     "details": "Деталі",
     "tooth": "Зуб",
-    "enterTitle": "Введіть назву запису",
     "stillWaitingTitle": "Немає відповіді від сервера",
     "stillWaiting": "Схоже, немає з'єднання. Дію буде завершено, коли з'явиться інтернет, якщо не закривати застосунок. Повторювати її не потрібно.",
     "showPassword": "Показати пароль",
@@ -26,7 +25,7 @@
   },
   "chart": {
     "profileButton": "Профіль",
-    "manageProfiles": "Керувати профілями",
+    "profileSettings": "Налаштувати профіль",
     "viewMode": "Вигляд схеми",
     "view3dError": "3D-вигляд не вдалося відкрити. Показуємо 2D.",
     "hint": "Торкніться зуба, щоб побачити чи додати записи",
@@ -59,6 +58,7 @@
     "noRecords": "Ще немає записів",
     "noRecordsHint": "Додайте перший запис про лікування або огляд",
     "addRecord": "Додати запис",
+    "addNote": "Додати нотатку",
     "notFound": "Такого зуба немає",
     "notYet": "Ще не виріс",
     "historyOf": "Історія зуба {{id}}"
@@ -66,13 +66,13 @@
   "record": {
     "addTitle": "Новий запис",
     "dateLabel": "Дата",
-    "typeRequired": "Оберіть, що з зубом, щоб зберегти запис.",
+    "typeRequired": "Оберіть, що з зубом, або напишіть нотатку.",
     "notesPlaceholder": "Додаткові деталі...",
     "deleteTitle": "Видалити запис?",
     "binding": "Про що запис",
     "oralCavity": "Уся ротова порожнина",
-    "oralCavityGeneral": "Уся ротова порожнина (загальні процедури)",
-    "titlePlaceholderGlobal": "Назва, наприклад: огляд",
+    "chooseToothHint": "Обирає зуб для запису",
+    "offChart": "Немає на схемі",
     "deleteRecord": "Видалити запис",
     "unsavedTitle": "Незбережені зміни",
     "unsavedMessage": "Є незбережені зміни. Зберегти перед виходом?",
@@ -98,12 +98,7 @@
     "notesPlaceholder": "Додаткові деталі...",
     "deleteTitle": "Видалити процедуру?",
     "viewTitle": "Процедура",
-    "deleteProcedure": "Видалити процедуру",
-    "sectionTitle": "Загальні процедури",
-    "sectionHint": "Чистка, відбілювання, огляд та інші процедури ротової порожнини",
-    "proceduresHistory": "Історія процедур",
-    "recordsCount": "Записів: {{n}}",
-    "emptyHint": "Додайте першу загальну процедуру"
+    "deleteProcedure": "Видалити процедуру"
   },
   "history": {
     "yearHint": "Вибрати рік",
@@ -143,14 +138,12 @@
     "retry": "Спробувати ще раз"
   },
   "profiles": {
-    "title": "Профілі",
     "namePlaceholder": "Ім'я",
     "deleteTitle": "Видалити профіль?",
     "deleteConfirmMessage": "\"{{name}}\" та всі його дані будуть видалені. Цю дію не можна скасувати.",
     "owner": "Власник",
     "editorBadge": "Може редагувати",
     "viewerBadge": "Лише перегляд",
-    "myProfiles": "Мої профілі",
     "sharedProfiles": "Спільні профілі",
     "leaveTitle": "Від'єднатися",
     "leaveMessage": "Ви більше не матимете доступу до профілю «{{name}}». Продовжити?",
@@ -169,7 +162,7 @@
     "importPasswordRequired": "Введіть пароль від копії.",
     "wrongPasswordOrCorrupted": "Невірний пароль або пошкоджений файл.",
     "invalidDataFormat": "Це не копія профілю Toothly. Оберіть інший файл.",
-    "defaultName": "Профіль {{number}}",
+    "defaultName": "Я",
     "defaultImportedName": "Відновлений профіль",
     "importSuccess": "Профіль «{{name}}» відновлено.",
     "importError": "Не вдалося відновити профіль.",
@@ -187,12 +180,10 @@
     "exportSaved": "Файл {{file}} збережено.",
     "importSkipped": "Пропущено пошкоджених записів: {{n}}.",
     "importRemoveFile": "Прибрати файл",
-    "current": "Відкритий зараз",
     "addTitle": "Новий профіль",
     "addHint": "Для дитини, партнера чи когось із близьких. Записи кожного профілю зберігаються окремо.",
     "addSubmit": "Створити",
     "rename": "Перейменувати",
-    "open": "Відкрити цей профіль",
     "unavailable": "Цей профіль більше недоступний.",
     "deleteButton": "Видалити профіль",
     "birthDate": "Дата народження",
@@ -212,7 +203,7 @@
   },
   "statuses": {
     "toothStatuses": "Стан зуба",
-    "toothCategories": "Візит або нотатка",
+    "toothCategories": "Візит",
     "deletedStatus": "Видалений стан",
     "deletedCategory": "Видалений тип"
   },
@@ -230,14 +221,12 @@
     "deleteWarning": "Акаунт і всі ваші профілі з даними буде видалено назавжди, також для людей, яким ви надали доступ. Якщо дані ще потрібні, спершу експортуйте їх. Для підтвердження введіть пароль.",
     "passwordLabel": "Пароль",
     "currentPassword": "Поточний пароль",
-    "newPassword": "Новий пароль",
-    "confirmNewPassword": "Підтвердити новий пароль",
+    "newPassword": "Новий пароль, від 6 символів",
     "changing": "Зміна...",
     "passwordChanged": "Пароль успішно змінено",
     "wrongPassword": "Невірний пароль",
     "deleteError": "Помилка видалення акаунту. Спробуйте ще раз",
     "passwordMinLength": "Пароль має містити щонайменше 6 символів",
-    "passwordMismatch": "Паролі не збігаються",
     "wrongCurrentPassword": "Невірний поточний пароль",
     "changePasswordError": "Помилка зміни паролю. Спробуйте ще раз",
     "aboutToothly": "Про Toothly",
@@ -263,11 +252,10 @@
   "register": {
     "title": "Реєстрація",
     "subtitle": "Створіть новий акаунт",
-    "confirmPasswordPlaceholder": "Підтвердження паролю",
+    "passwordPlaceholder": "Пароль, від 6 символів",
     "alreadyHaveAccount": "Вже є акаунт?",
     "registrationError": "Помилка реєстрації",
-    "passwordMinLength": "Пароль має містити щонайменше 6 символів",
-    "passwordMismatch": "Паролі не збігаються"
+    "passwordMinLength": "Пароль має містити щонайменше 6 символів"
   },
   "legal": {
     "privacyPolicy": "Політика конфіденційності",
@@ -291,8 +279,6 @@
     "openLink": "Не вдалося відкрити посилання"
   },
   "nav": {
-    "procedures": "Глобальні процедури",
-    "globalDetail": "Ротова порожнина",
     "profile": "Профіль"
   },
   "themes": {

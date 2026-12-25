@@ -5,7 +5,7 @@ import { useAppTheme } from "../../theme";
 type Props = {
   /** A name or an email; its first letter is shown. */
   name: string;
-  /** Filled for the profile that is open now, or the owner among members. */
+  /** Filled for a profile, and for the owner among members. */
   strong?: boolean;
   size?: number;
 };

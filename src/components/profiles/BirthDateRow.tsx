@@ -51,9 +51,6 @@ export function BirthDateRow({
   const toggle = () => {
     Keyboard.dismiss();
     setShownOnOpen(value ? parseBirthDate(value) : firstShown);
-    // The wheel already shows a date, so the row must show the same one.
-    if (Platform.OS === "ios" && !open && !value)
-      onChange(toDayKey(firstShown));
     setOpen(!open);
   };
 

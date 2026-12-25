@@ -16,13 +16,11 @@ export function ChangePasswordModal({ visible, onClose }: Props) {
   const { changePassword } = useAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [busy, run] = useBusy();
 
   const close = () => {
     setCurrent("");
     setNext("");
-    setConfirm("");
     onClose();
   };
 
@@ -31,11 +29,10 @@ export function ChangePasswordModal({ visible, onClose }: Props) {
 
   const submit = () =>
     run(async () => {
-      if (!current || !next || !confirm) {
+      if (!current || !next) {
         return showError(t("common.fillAllFields"));
       }
       if (next.length < 6) return showError(t("settings.passwordMinLength"));
-      if (next !== confirm) return showError(t("settings.passwordMismatch"));
       if (next === current) return showError(t("settings.passwordSameAsOld"));
       try {
         await changePassword(current, next);
@@ -68,12 +65,6 @@ export function ChangePasswordModal({ visible, onClose }: Props) {
           placeholder={t("settings.newPassword")}
           value={next}
           onChangeText={setNext}
-        />
-        <PasswordInput
-          kind="new"
-          placeholder={t("settings.confirmNewPassword")}
-          value={confirm}
-          onChangeText={setConfirm}
           returnKeyType="done"
         />
         <SheetButton

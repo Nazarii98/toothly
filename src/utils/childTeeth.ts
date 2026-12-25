@@ -75,35 +75,29 @@ export function statusMapsFor(
   };
 }
 
-export type OfferedTooth = { id: ToothId; notYet: boolean };
-
-/** Teeth a new record can be about, in the order of their places. */
-export function offeredTeeth(
+/**
+ * Teeth a new record can be about although the chart does not show them: one
+ * that comes out before its place is shown, and former ones with records.
+ */
+export function teethOffChart(
   teeth: Teeth,
   child: ChildTeeth | undefined,
-): OfferedTooth[] {
+): ToothId[] {
   const dentition = dentitionAt(teeth, child, null);
-  if (!child || !dentition) {
-    return ALL_TOOTH_IDS.map((id) => ({ id, notYet: false }));
-  }
+  if (!child || !dentition) return [];
   return ALL_TOOTH_IDS.flatMap((place) => {
-    const standing = toothIn(dentition, place);
-    const previous = `${place[0]}${Number(place[1]) - 1}`;
-    // A tooth may come out before its place is shown.
-    const isNext = !dentition[place] && !!dentition[previous];
-    const coming =
-      !standing && (dentition[place] || isNext)
-        ? toothToCome(place, teeth, child, null)
-        : null;
-    const first = standing ?? coming;
-    const others = [milkToothOf(place), place].filter(
+    const isShown = !!dentition[place];
+    const isNext =
+      !isShown && !!dentition[`${place[0]}${Number(place[1]) - 1}`];
+    const first =
+      toothIn(dentition, place) ?? toothToCome(place, teeth, child, null);
+    const former = [milkToothOf(place), place].filter(
       (id): id is ToothId =>
-        id !== null && id !== first && !!teeth[id]?.events.length,
+        id !== null &&
+        !!teeth[id]?.events.length &&
+        !((isShown || isNext) && id === first),
     );
-    return [
-      ...(first ? [{ id: first, notYet: !standing }] : []),
-      ...others.map((id) => ({ id, notYet: false })),
-    ];
+    return isNext ? [first, ...former] : former;
   });
 }
 

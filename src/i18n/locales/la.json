@@ -13,7 +13,6 @@
     "fillAllFields": "Omnia campi complendi",
     "details": "Detalia",
     "tooth": "Dens",
-    "enterTitle": "Titulum acti introire",
     "stillWaitingTitle": "Servus non respondet",
     "stillWaiting": "Connexio deesse videtur. Actio perficietur cum connexio redierit, si applicatio aperta manet. Noli eam iterare.",
     "showPassword": "Tesseram ostendere",
@@ -26,7 +25,7 @@
   },
   "chart": {
     "profileButton": "Persona",
-    "manageProfiles": "Personas administrare",
+    "profileSettings": "Personam componere",
     "viewMode": "Aspectus schematis",
     "view3dError": "Aspectus 3D aperiri non potuit. Aspectus 2D ostenditur.",
     "hint": "Tange dentem ut acta videas vel addas",
@@ -59,6 +58,7 @@
     "noRecords": "Acta nulla adhuc",
     "noRecordsHint": "Adde primum actum de curatione vel inspectione",
     "addRecord": "Addere actum",
+    "addNote": "Addere adnotationem",
     "notFound": "Dens talis non est",
     "notYet": "Nondum erupit",
     "historyOf": "Historia dentis {{id}}"
@@ -66,13 +66,13 @@
   "record": {
     "addTitle": "Actum novum",
     "dateLabel": "Dies",
-    "typeRequired": "Elige quid denti acciderit, ut actum serves.",
+    "typeRequired": "Elige quid denti acciderit aut adnotationem scribe.",
     "notesPlaceholder": "Detalia addita...",
     "deleteTitle": "Delere actum?",
     "binding": "Actum de",
     "oralCavity": "Totum cavum oris",
-    "oralCavityGeneral": "Totum cavum oris (procedurae generales)",
-    "titlePlaceholderGlobal": "Titulus (e.g. inspectio generalis)",
+    "chooseToothHint": "Dentem actui eligit",
+    "offChart": "Non in schemate",
     "deleteRecord": "Delere actum",
     "unsavedTitle": "Acta non servata",
     "unsavedMessage": "Acta non servata habes. Servare ante exitum?",
@@ -98,12 +98,7 @@
     "notesPlaceholder": "Detalia addita...",
     "deleteTitle": "Delere proceduram?",
     "viewTitle": "Procedura",
-    "deleteProcedure": "Delere proceduram",
-    "sectionTitle": "Procedurae generales",
-    "sectionHint": "Detersio, dealbatio, inspectio aliaeque procedurae cavi oris",
-    "proceduresHistory": "Historia procedurarum",
-    "recordsCount": "Acta: {{n}}",
-    "emptyHint": "Adde primam proceduram generalem"
+    "deleteProcedure": "Delere proceduram"
   },
   "history": {
     "yearHint": "Annum elige",
@@ -143,14 +138,12 @@
     "retry": "Iterum tentare"
   },
   "profiles": {
-    "title": "Personae",
     "namePlaceholder": "Nomen",
     "deleteTitle": "Delere personam?",
     "deleteConfirmMessage": "\"{{name}}\" et omnia eius acta deletentur. Haec actio revocari non potest.",
     "owner": "Dominus",
     "editorBadge": "Mutare potest",
     "viewerBadge": "Tantum inspicere",
-    "myProfiles": "Personae meae",
     "sharedProfiles": "Personae communicatae",
     "leaveTitle": "Personam relinquere",
     "leaveMessage": "Accessum ad personam «{{name}}» non habebis. Pergere?",
@@ -169,7 +162,7 @@
     "importPasswordRequired": "Tesseram exemplaris introduc.",
     "wrongPasswordOrCorrupted": "Tessera falsa aut documentum corruptum.",
     "invalidDataFormat": "Hoc non est exemplar profili Toothly. Aliud documentum elige.",
-    "defaultName": "Persona {{number}}",
+    "defaultName": "Ego",
     "defaultImportedName": "Profilum restitutum",
     "importSuccess": "Profilum \"{{name}}\" restitutum est.",
     "importError": "Profilum restitui non potuit.",
@@ -187,12 +180,10 @@
     "exportSaved": "Fasciculus {{file}} servatus est.",
     "importSkipped": "Acta corrupta omissa: {{n}}.",
     "importRemoveFile": "Fasciculum removere",
-    "current": "Nunc apertum",
     "addTitle": "Novum profilum",
     "addHint": "Pro infante, coniuge aut propinquo. Acta cuiusque profili separatim servantur.",
     "addSubmit": "Creare",
     "rename": "Renominare",
-    "open": "Hoc profilum aperire",
     "unavailable": "Hoc profilum non iam praesto est.",
     "deleteButton": "Profilum delere",
     "birthDate": "Dies natalis",
@@ -212,7 +203,7 @@
   },
   "statuses": {
     "toothStatuses": "Status dentis",
-    "toothCategories": "Visitatio vel adnotatio",
+    "toothCategories": "Visitatio",
     "deletedStatus": "Status deletus",
     "deletedCategory": "Genus deletum"
   },
@@ -230,14 +221,12 @@
     "deleteWarning": "Ratio tua et omnes personae tuae cum datis in perpetuum delebuntur, etiam iis quibus accessum dedisti. Si data adhuc requiris, prius ea exporta. Tesseram ad confirmandum introi.",
     "passwordLabel": "Tessera",
     "currentPassword": "Tessera praesens",
-    "newPassword": "Tessera nova",
-    "confirmNewPassword": "Tesseram novam confirmare",
+    "newPassword": "Nova tessera, saltem 6 signorum",
     "changing": "Mutatur...",
     "passwordChanged": "Tessera mutata est",
     "wrongPassword": "Tessera falsa",
     "deleteError": "Error delendi rationem. Iterum tenta",
     "passwordMinLength": "Tessera saltem VI litteras continere debet",
-    "passwordMismatch": "Tesserae non concordant",
     "wrongCurrentPassword": "Tessera praesens falsa",
     "changePasswordError": "Error mutandae tesserae. Iterum tenta",
     "aboutToothly": "De Toothly",
@@ -263,11 +252,10 @@
   "register": {
     "title": "Inscriptio",
     "subtitle": "Novam rationem creare",
-    "confirmPasswordPlaceholder": "Tesseram confirmare",
+    "passwordPlaceholder": "Tessera, saltem 6 signorum",
     "alreadyHaveAccount": "Ratiocinatio iam est?",
     "registrationError": "Error inscriptionis",
-    "passwordMinLength": "Tessera saltem VI litteras continere debet",
-    "passwordMismatch": "Tesserae non concordant"
+    "passwordMinLength": "Tessera saltem VI litteras continere debet"
   },
   "legal": {
     "privacyPolicy": "Consilium Privatim",
@@ -291,8 +279,6 @@
     "openLink": "Nexum aperire non potuit"
   },
   "nav": {
-    "procedures": "Procedurae globales",
-    "globalDetail": "Cavum oris",
     "profile": "Profilum"
   },
   "themes": {

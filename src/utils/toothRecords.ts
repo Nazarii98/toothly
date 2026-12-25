@@ -12,6 +12,9 @@ import { UNKNOWN_COLOR } from "./colors";
  */
 export type RecordType = { kind: "status" | "category"; id: string };
 
+/** What a note without a type is saved as. */
+export const NOTE_TYPE: RecordType = { kind: "category", id: "other" };
+
 export function getRecordType(event: ToothEvent): RecordType | undefined {
   if (event.statusAfter) return { kind: "status", id: event.statusAfter };
   if (event.category) return { kind: "category", id: event.category };

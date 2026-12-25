@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   View,
   Text,
@@ -14,26 +14,20 @@ import { useTranslation } from "react-i18next";
 import { useStableHeaderHeight } from "../../src/hooks/useStableHeaderHeight";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
 import { cardSurface, useAppTheme, rounded } from "../../src/theme";
-import { useAuth } from "../../src/AuthProvider";
 import { TimelineRow } from "../../src/components/history/TimelineRow";
 import { StatusDot } from "../../src/components/StatusDot";
-import { StatusPickerModal } from "../../src/components/StatusPickerModal";
-import { setToothStatus } from "../../src/store/teethStore";
 import { formatDay } from "../../src/utils/historyItems";
 import { firstParam } from "../../src/utils/recordForm";
-import { saveInBackground } from "../../src/utils/saveInBackground";
 import { describeState } from "../../src/utils/toothState";
 import { statusMapsFor, toothIn } from "../../src/utils/childTeeth";
 import { dentitionAt } from "../../src/utils/dentition";
 import {
-  isMilkTooth,
   isToothId,
   placeOf,
   quadrantName,
   toothName,
 } from "../../src/utils/teeth";
 import { ERUPTED_STATUS, getCurrentStatus, SHED_STATUS } from "../../src/types";
-import type { ToothStatus } from "../../src/types";
 
 export default function ToothDetailScreen() {
   const { t, i18n } = useTranslation();
@@ -43,7 +37,6 @@ export default function ToothDetailScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useStableHeaderHeight();
   const { colors } = useAppTheme();
-  const { user } = useAuth();
   const {
     data,
     items,
@@ -55,7 +48,6 @@ export default function ToothDetailScreen() {
     error,
     reload,
   } = useHistoryRecords();
-  const [pickerVisible, setPickerVisible] = useState(false);
 
   const records = useMemo(
     () => items.filter((i) => i.type === "tooth" && i.toothId === toothId),
@@ -91,10 +83,13 @@ export default function ToothDetailScreen() {
   const dentition = dentitionAt(teeth, child, null);
   const isThere =
     !dentition || toothIn(dentition, placeOf(toothId)) === toothId;
-  const childMaps = statusMapsFor(toothId, statusMaps, teeth, child);
-  const canStillCome = childMaps.options[0][0] === ERUPTED_STATUS;
-  // A permanent tooth that is there cannot come out again.
-  const pickerMaps = isThere && !isMilkTooth(toothId) ? statusMaps : childMaps;
+  const [[firstOption]] = statusMapsFor(
+    toothId,
+    statusMaps,
+    teeth,
+    child,
+  ).options;
+  const canStillCome = firstOption === ERUPTED_STATUS;
   // Without a record of its own, a missing tooth must not look healthy.
   const state =
     isThere || currentStatus
@@ -105,14 +100,6 @@ export default function ToothDetailScreen() {
             : statusMaps.labels[SHED_STATUS],
           color: undefined,
         };
-
-  const handleStatusChange = (status: ToothStatus) => {
-    setPickerVisible(false);
-    if (status === currentStatus) return;
-    saveInBackground(
-      setToothStatus(toothId, status, user?.uid ?? "", user?.email ?? ""),
-    );
-  };
 
   const openAdd = () => router.push(`/add-record?toothId=${toothId}`);
 
@@ -168,33 +155,12 @@ export default function ToothDetailScreen() {
                 >
                   {t("tooth.currentStatus")}
                 </Text>
-                <Pressable
-                  style={[
-                    styles.statusTrigger,
-                    { backgroundColor: colors.inputBg },
-                  ]}
-                  onPress={() => setPickerVisible(true)}
-                  disabled={!canEdit}
-                  accessibilityRole={canEdit ? "button" : "text"}
-                  accessibilityLabel={`${t("tooth.currentStatus")}: ${state.label}`}
-                  accessibilityHint={
-                    canEdit ? t("chart.addsRecord") : undefined
-                  }
-                >
+                <View style={styles.status}>
                   <StatusDot color={state.color} />
-                  <Text
-                    style={[styles.statusTriggerText, { color: colors.text }]}
-                  >
+                  <Text style={[styles.statusText, { color: colors.text }]}>
                     {state.label}
                   </Text>
-                  {canEdit && (
-                    <Ionicons
-                      name="chevron-down"
-                      size={18}
-                      color={colors.chevron}
-                    />
-                  )}
-                </Pressable>
+                </View>
               </View>
 
               {records.length > 0 ? (
@@ -279,15 +245,6 @@ export default function ToothDetailScreen() {
         </ScrollView>
       </View>
 
-      <StatusPickerModal
-        visible={pickerVisible}
-        onClose={() => setPickerVisible(false)}
-        title={t("tooth.stateToday")}
-        selected={currentStatus}
-        maps={pickerMaps}
-        onSelect={handleStatusChange}
-      />
-
       {/* The empty state has its own button. */}
       {canEdit && records.length > 0 && (
         <Pressable
@@ -370,19 +327,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   listLabel: { marginHorizontal: 4 },
-  statusTrigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    ...rounded(18),
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-  statusTriggerText: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: "600",
-  },
+  status: { flexDirection: "row", alignItems: "center", gap: 12 },
+  statusText: { flex: 1, fontSize: 16, fontWeight: "600" },
   emptyState: {
     ...rounded(20),
     paddingVertical: 28,

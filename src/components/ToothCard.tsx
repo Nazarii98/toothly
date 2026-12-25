@@ -44,6 +44,8 @@ type Props = {
   pastDate: string | null;
   canEdit: boolean;
   canUndo: boolean;
+  /** A state was set just now: what is added belongs to its record. */
+  addsNote: boolean;
   onChangeStatus: (status: ToothStatus) => void;
   onUndo: () => void;
   onOpenRecords: () => void;
@@ -64,6 +66,7 @@ export function ToothCard({
   pastDate,
   canEdit,
   canUndo,
+  addsNote,
   onChangeStatus,
   onUndo,
   onOpenRecords,
@@ -234,7 +237,7 @@ export function ToothCard({
       )}
 
       <View style={styles.actions}>
-        {(!isEmptyPlace || recordCount > 0) && (
+        {recordCount > 0 && (
           <Action
             icon="list"
             label={
@@ -254,10 +257,10 @@ export function ToothCard({
             onPress={() => onChangeStatus(ERUPTED_STATUS)}
           />
         )}
-        {canEdit && !isEmptyPlace && (
+        {editable && !isEmptyPlace && (
           <Action
             icon="add"
-            label={t("tooth.addRecord")}
+            label={t(addsNote ? "tooth.addNote" : "tooth.addRecord")}
             onPress={onAddRecord}
           />
         )}

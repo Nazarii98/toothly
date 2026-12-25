@@ -177,11 +177,7 @@ export async function addProfile(
   birth: Birth | null = null,
 ): Promise<Profile> {
   const uid = getUid();
-  const finalName =
-    name.trim() ||
-    i18n.t("profiles.defaultName", {
-      number: (state.profiles?.length ?? 0) + 1,
-    });
+  const finalName = name.trim() || i18n.t("profiles.defaultName");
   const id = await fsCreateProfile(
     finalName,
     uid,

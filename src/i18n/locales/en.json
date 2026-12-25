@@ -13,7 +13,6 @@
     "fillAllFields": "Please fill all fields",
     "details": "Details",
     "tooth": "Tooth",
-    "enterTitle": "Enter record title",
     "stillWaitingTitle": "No response from the server",
     "stillWaiting": "You seem to be offline. The action will finish once the connection returns, as long as the app stays open. There is no need to repeat it.",
     "showPassword": "Show password",
@@ -26,7 +25,7 @@
   },
   "chart": {
     "profileButton": "Profile",
-    "manageProfiles": "Manage profiles",
+    "profileSettings": "Profile settings",
     "viewMode": "Chart view",
     "view3dError": "Couldn't open the 3D view. Showing 2D.",
     "hint": "Tap a tooth to see or add records",
@@ -59,6 +58,7 @@
     "noRecords": "No records yet",
     "noRecordsHint": "Add your first treatment or examination record",
     "addRecord": "Add record",
+    "addNote": "Add note",
     "notFound": "There is no such tooth",
     "notYet": "Not there yet",
     "historyOf": "History of tooth {{id}}"
@@ -66,13 +66,13 @@
   "record": {
     "addTitle": "New record",
     "dateLabel": "Date",
-    "typeRequired": "Choose what happened to the tooth to save the record.",
+    "typeRequired": "Choose what happened to the tooth or write a note.",
     "notesPlaceholder": "Additional details...",
     "deleteTitle": "Delete record?",
     "binding": "Record for",
     "oralCavity": "Whole mouth",
-    "oralCavityGeneral": "Whole mouth (general procedures)",
-    "titlePlaceholderGlobal": "Title (e.g. preventive check-up)",
+    "chooseToothHint": "Chooses the tooth for the record",
+    "offChart": "Not on the chart",
     "deleteRecord": "Delete record",
     "unsavedTitle": "Unsaved changes",
     "unsavedMessage": "You have unsaved changes. Save before leaving?",
@@ -98,12 +98,7 @@
     "notesPlaceholder": "Additional details...",
     "deleteTitle": "Delete procedure?",
     "viewTitle": "Procedure",
-    "deleteProcedure": "Delete procedure",
-    "sectionTitle": "General procedures",
-    "sectionHint": "Cleaning, whitening, check-ups and other oral cavity procedures",
-    "proceduresHistory": "Procedure history",
-    "recordsCount": "Records: {{n}}",
-    "emptyHint": "Add your first general procedure"
+    "deleteProcedure": "Delete procedure"
   },
   "history": {
     "yearHint": "Choose a year",
@@ -143,14 +138,12 @@
     "retry": "Try again"
   },
   "profiles": {
-    "title": "Profiles",
     "namePlaceholder": "Name",
     "deleteTitle": "Delete profile?",
     "deleteConfirmMessage": "\"{{name}}\" and all its data will be deleted. This action cannot be undone.",
     "owner": "Owner",
     "editorBadge": "Can edit",
     "viewerBadge": "View only",
-    "myProfiles": "My profiles",
     "sharedProfiles": "Shared profiles",
     "leaveTitle": "Leave profile",
     "leaveMessage": "You will no longer have access to the profile «{{name}}». Continue?",
@@ -169,7 +162,7 @@
     "importPasswordRequired": "Enter the password of the copy.",
     "wrongPasswordOrCorrupted": "Wrong password or damaged file.",
     "invalidDataFormat": "This is not a copy of a Toothly profile. Choose another file.",
-    "defaultName": "Profile {{number}}",
+    "defaultName": "Me",
     "defaultImportedName": "Restored profile",
     "importSuccess": "Profile \"{{name}}\" was restored.",
     "importError": "Could not restore the profile.",
@@ -187,12 +180,10 @@
     "exportSaved": "{{file}} saved.",
     "importSkipped": "Damaged entries skipped: {{n}}.",
     "importRemoveFile": "Remove file",
-    "current": "Open now",
     "addTitle": "New profile",
     "addHint": "For a child, a partner or someone close. The records of each profile are kept apart.",
     "addSubmit": "Create",
     "rename": "Rename",
-    "open": "Open this profile",
     "unavailable": "This profile is no longer available.",
     "deleteButton": "Delete profile",
     "birthDate": "Date of birth",
@@ -212,7 +203,7 @@
   },
   "statuses": {
     "toothStatuses": "Tooth state",
-    "toothCategories": "Visit or note",
+    "toothCategories": "Visit",
     "deletedStatus": "Deleted state",
     "deletedCategory": "Deleted type"
   },
@@ -230,14 +221,12 @@
     "deleteWarning": "Your account and all your profiles with their data will be permanently deleted, also for people you shared them with. Export the data first if you still need it. Enter your password to confirm.",
     "passwordLabel": "Password",
     "currentPassword": "Current password",
-    "newPassword": "New password",
-    "confirmNewPassword": "Confirm new password",
+    "newPassword": "New password, 6 characters or more",
     "changing": "Changing...",
     "passwordChanged": "Password changed successfully",
     "wrongPassword": "Incorrect password",
     "deleteError": "Failed to delete account. Please try again",
     "passwordMinLength": "Password must be at least 6 characters",
-    "passwordMismatch": "Passwords do not match",
     "wrongCurrentPassword": "Incorrect current password",
     "changePasswordError": "Failed to change password. Please try again",
     "aboutToothly": "About Toothly",
@@ -263,11 +252,10 @@
   "register": {
     "title": "Registration",
     "subtitle": "Create a new account",
-    "confirmPasswordPlaceholder": "Confirm password",
+    "passwordPlaceholder": "Password, 6 characters or more",
     "alreadyHaveAccount": "Already have an account?",
     "registrationError": "Registration error",
-    "passwordMinLength": "Password must be at least 6 characters",
-    "passwordMismatch": "Passwords do not match"
+    "passwordMinLength": "Password must be at least 6 characters"
   },
   "legal": {
     "privacyPolicy": "Privacy Policy",
@@ -291,8 +279,6 @@
     "openLink": "Failed to open the link"
   },
   "nav": {
-    "procedures": "Global procedures",
-    "globalDetail": "Oral cavity",
     "profile": "Profile"
   },
   "themes": {

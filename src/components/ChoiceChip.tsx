@@ -17,6 +17,8 @@ type Props = {
   disabled?: boolean;
   /** For a row of fixed height: the label stays on one line and grows only so far. */
   maxFontScale?: number;
+  /** When the label alone does not say enough. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   onPress: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
@@ -29,6 +31,7 @@ export function ChoiceChip({
   checked,
   disabled = false,
   maxFontScale,
+  accessibilityLabel = label,
   accessibilityHint,
   onPress,
   onLayout,
@@ -41,7 +44,7 @@ export function ChoiceChip({
       onLayout={onLayout}
       disabled={disabled}
       accessibilityRole="radio"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked, disabled }}
       accessibilityHint={accessibilityHint}
       style={styles.touch}

@@ -253,39 +253,6 @@ export function TargetCard({
   );
 }
 
-export function PickerField({
-  label,
-  value,
-  disabled = false,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.pickerField,
-        { backgroundColor: colors.inputBg },
-        pressed && { opacity: 0.7 },
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      accessibilityState={{ disabled }}
-    >
-      <Text style={[styles.pickerText, { color: colors.text }]}>{value}</Text>
-      {!disabled && (
-        <Ionicons name="chevron-forward" size={18} color={colors.chevron} />
-      )}
-    </Pressable>
-  );
-}
-
 /** First row of the card with the text fields. */
 export function DateRow({
   label,
@@ -465,22 +432,6 @@ const styles = StyleSheet.create({
   },
   cardRowValue: {
     fontSize: 15,
-    fontWeight: "600",
-  },
-
-  pickerField: {
-    flexDirection: "row",
-    alignItems: "center",
-    // Looks like a `TextField`.
-    ...rounded(16),
-    minHeight: 50,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 12,
-  },
-  pickerText: {
-    flex: 1,
-    fontSize: 16,
     fontWeight: "600",
   },
 

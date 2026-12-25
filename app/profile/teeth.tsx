@@ -32,7 +32,6 @@ import {
   milkPlaces,
   nextState,
   openDentition,
-  usualTeeth,
 } from "../../src/utils/childTeeth";
 import { canBePermanent, type Dentition } from "../../src/utils/dentition";
 import { firstParam } from "../../src/utils/recordForm";
@@ -41,16 +40,15 @@ import { placeOf } from "../../src/utils/teeth";
 
 const NO_STATUSES = {};
 
-/** Which teeth a child has now: the usual ones for the age, to be corrected. */
+/** Which teeth a child has now, to be corrected. */
 export default function TeethScreen() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const headerHeight = useStableHeaderHeight();
-  const params = useLocalSearchParams<{ id: string; birthDate?: string }>();
+  const params = useLocalSearchParams<{ id: string; usual?: string }>();
   const id = firstParam(params.id);
-  const birthDate = firstParam(params.birthDate);
   const { statusMaps } = useProfileData();
   const { profiles } = useSyncExternalStore(
     subscribeToProfiles,
@@ -80,11 +78,7 @@ export default function TeethScreen() {
     load();
   }, [load]);
 
-  const saved = profile?.child;
-  const child = useMemo(
-    () => saved ?? (birthDate ? usualTeeth(birthDate, openedAt) : null),
-    [saved, birthDate, openedAt],
-  );
+  const child = profile?.child;
   const opened = useMemo(
     () => teeth && child && openDentition(teeth, child),
     [teeth, child],
@@ -173,7 +167,7 @@ export default function TeethScreen() {
         {t(
           touchedLocked
             ? "profiles.teethLocked"
-            : birthDate
+            : params.usual
               ? "profiles.teethUsual"
               : "profiles.teethCorrect",
         )}

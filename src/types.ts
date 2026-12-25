@@ -135,6 +135,8 @@ export interface StatusMaps {
   options: [string, string][];
 }
 
+const OTHER = "other";
+
 /**
  * The lists are the same for everyone. Users could add types of their own
  * before (`custom`): older records keep their names and colours.
@@ -152,10 +154,12 @@ function buildMaps(
     ...retired.map((id) => [id, label(id)]),
   ]);
   const borderColors = { ...colors };
+  // "Other" was a built-in state too, until it was retired.
+  const builtIn = [...options, [OTHER, label(OTHER)]];
   for (const c of custom) {
     labels[c.id] = c.label;
     // One that has become built-in since looks like the built-in one.
-    const same = options.find(([, name]) => isSameLabel(name, c.label));
+    const same = builtIn.find(([, name]) => isSameLabel(name, c.label));
     borderColors[c.id] = (same && colors[same[0]]) ?? c.color;
   }
   return { labels, borderColors, options };
@@ -196,7 +200,6 @@ const STATUSES = [
   "crown",
   "implant",
   "extracted",
-  "other",
 ];
 
 const STATUS_COLORS: Record<string, string> = {
@@ -218,7 +221,7 @@ const STATUS_COLORS: Record<string, string> = {
 export const buildStatusMaps = (custom: CustomStatus[] = [], label: Label) =>
   buildMaps(
     STATUSES,
-    [HEALTHY_STATUS, SHED_STATUS, ERUPTED_STATUS],
+    [HEALTHY_STATUS, SHED_STATUS, ERUPTED_STATUS, OTHER],
     custom,
     label,
     STATUS_COLORS,
@@ -227,15 +230,15 @@ export const buildStatusMaps = (custom: CustomStatus[] = [], label: Label) =>
 /**
  * Visits that leave the state of the tooth as it was (ToothEvent.category). The
  * retired ones repeat a state ("Filling" and "Filled") or are never about a
- * single tooth ("Cleaning").
+ * single tooth ("Cleaning"); "other" is given to a note without a type.
  */
 export const buildToothCategoryMaps = (
   custom: CustomCategory[] = [],
   label: Label,
 ) =>
   buildMaps(
-    ["checkup", "xray", "rootCanal", "other"],
-    ["cleaning", "treatment", "filling", "extraction"],
+    ["checkup", "xray"],
+    ["cleaning", "treatment", "filling", "extraction", "rootCanal", OTHER],
     custom,
     label,
   );

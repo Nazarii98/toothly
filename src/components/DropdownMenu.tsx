@@ -24,7 +24,7 @@ export function DropdownMenu({
   sections,
   selectedKey,
   onSelect,
-  footer,
+  actions,
 }: DropdownMenuProps) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -139,26 +139,27 @@ export function DropdownMenu({
                 </React.Fragment>
               ))}
             </ScrollView>
-            {footer && (
-              <Pressable
-                onPress={() => run(footer.onPress)}
-                android_ripple={{ color: colors.border }}
-                style={[
-                  styles.row,
-                  styles.manage,
-                  { borderTopColor: colors.border },
-                ]}
-                accessibilityRole="menuitem"
-              >
-                <Text style={[styles.rowText, { color: colors.text }]}>
-                  {footer.label}
-                </Text>
-                <Ionicons
-                  name="settings-outline"
-                  size={18}
-                  color={colors.textSecondary}
-                />
-              </Pressable>
+            {actions && (
+              <View style={[styles.actions, { borderTopColor: colors.border }]}>
+                {actions.map((action) => (
+                  <Pressable
+                    key={action.label}
+                    onPress={() => run(action.onPress)}
+                    android_ripple={{ color: colors.border }}
+                    style={styles.row}
+                    accessibilityRole="menuitem"
+                  >
+                    <Text style={[styles.rowText, { color: colors.text }]}>
+                      {action.label}
+                    </Text>
+                    <Ionicons
+                      name={action.androidIcon}
+                      size={18}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+                ))}
+              </View>
             )}
           </View>
         )}
@@ -208,5 +209,5 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 4,
   },
-  manage: { borderTopWidth: StyleSheet.hairlineWidth },
+  actions: { borderTopWidth: StyleSheet.hairlineWidth },
 });

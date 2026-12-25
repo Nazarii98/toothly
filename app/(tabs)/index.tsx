@@ -16,7 +16,7 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
-import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -26,6 +26,10 @@ import { cardSurface, useAppTheme, rounded } from "../../src/theme";
 import { useAuth } from "../../src/AuthProvider";
 import { DentalChart } from "../../src/components/DentalChart";
 import { ChartTopBar } from "../../src/components/ChartTopBar";
+import {
+  AddProfileSheets,
+  type AddProfileHandle,
+} from "../../src/components/profiles/AddProfileSheets";
 import { ChartHint, useChartHintHeight } from "../../src/components/ChartHint";
 import { LazyDentalChart3D } from "../../src/components/LazyDentalChart3D";
 import {
@@ -76,15 +80,20 @@ const HIDDEN_FROM_SCREEN_READERS = {
 } as const;
 
 export default function ChartScreen() {
-  // Measured inside the tab, so the insets include the native tab bar.
+  const addProfile = useRef<AddProfileHandle>(null);
   return (
-    <SafeAreaProvider>
-      <ChartContent />
-    </SafeAreaProvider>
+    <>
+      {/* Measured inside the tab, so the insets include the native tab bar.
+          The sheets cover the whole screen and need its own insets. */}
+      <SafeAreaProvider>
+        <ChartContent onAddProfile={() => addProfile.current?.open()} />
+      </SafeAreaProvider>
+      <AddProfileSheets ref={addProfile} />
+    </>
   );
 }
 
-function ChartContent() {
+function ChartContent({ onAddProfile }: { onAddProfile: () => void }) {
   const { t, i18n } = useTranslation();
   const { colors } = useAppTheme();
   const router = useRouter();
@@ -234,11 +243,14 @@ function ChartContent() {
       ),
     [profileId, hasData],
   );
-  const { changeStatus, undoableTooth, undo, forget } = useStatusUndo(
+  const { changeStatus, undoable, undo, forget } = useStatusUndo(
     profileId,
     teeth,
     user,
   );
+  useEffect(() => forget, [selectedPlace, forget]);
+  // A later undo must not delete what was written into the record elsewhere.
+  useFocusEffect(useCallback(() => forget, [forget]));
 
   const changeDay = (index: number | null) =>
     setViewed(index === null ? null : { profileId, day: days[index] });
@@ -272,16 +284,10 @@ function ChartContent() {
 
   const handleStatusSelect = (status: ToothStatus) => {
     if (!cardTooth || status === currentStatuses[cardTooth]) return;
-    changeStatus(cardTooth, status);
+    if (!changeStatus(cardTooth, status)) return;
     AccessibilityInfo.announceForAccessibility(
       t("chart.statusSet", { status: statusMaps.labels[status] }),
     );
-  };
-
-  // A later record may set the status again, and an old undo would confuse.
-  const leaveTo = (href: Href) => {
-    forget();
-    router.push(href);
   };
 
   const countRecords = (id: ToothId) => teeth?.[id]?.events.length ?? 0;
@@ -380,7 +386,10 @@ function ChartContent() {
           profileName={profileName}
           view={isChild ? null : view}
           onSelectProfile={selectProfile}
-          onManageProfiles={() => router.push("/profiles")}
+          onOpenProfile={() => {
+            if (profileId) router.push(`/profile/${profileId}`);
+          }}
+          onAddProfile={onAddProfile}
           onChangeView={changeView}
         />
       </View>
@@ -534,14 +543,19 @@ function ChartContent() {
                     canUndo={
                       canEdit &&
                       !isPast &&
-                      undoableTooth !== null &&
-                      placeOf(undoableTooth) === selectedPlace
+                      undoable !== null &&
+                      placeOf(undoable.toothId) === selectedPlace
                     }
+                    addsNote={undoable?.toothId === cardTooth}
                     onChangeStatus={handleStatusSelect}
                     onUndo={undo}
-                    onOpenRecords={() => leaveTo(`/tooth/${recordsTooth}`)}
+                    onOpenRecords={() => router.push(`/tooth/${recordsTooth}`)}
                     onAddRecord={() =>
-                      leaveTo(`/add-record?toothId=${cardTooth}`)
+                      router.push(
+                        undoable?.toothId === cardTooth
+                          ? `/edit-record?toothId=${cardTooth}&changeId=${undoable.eventId}`
+                          : `/add-record?toothId=${cardTooth}`,
+                      )
                     }
                     onClose={() => setSelection(null)}
                   />

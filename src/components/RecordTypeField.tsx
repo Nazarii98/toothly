@@ -6,8 +6,8 @@ import { optionsWith, type StatusMaps, type ToothEvent } from "../types";
 import { UNKNOWN_COLOR } from "../utils/colors";
 import { pickOffered } from "../utils/recordForm";
 import type { RecordType } from "../utils/toothRecords";
-import { ChoiceChip } from "./ChoiceChip";
 import { FormCard } from "./RecordForm";
+import { TypeChips } from "./TypeChips";
 
 export function isSameType(a?: RecordType, b?: RecordType): boolean {
   return a?.kind === b?.kind && a?.id === b?.id;
@@ -86,31 +86,20 @@ export function RecordTypeField({
     <FormCard>
       <View accessibilityRole="radiogroup" style={styles.groups}>
         {groups.map(({ kind, title, options }) => (
-          <View key={kind}>
-            <Text
-              style={[styles.groupTitle, { color: colors.textSecondary }]}
-              accessibilityRole="header"
-            >
-              {title}
-            </Text>
-            <View style={styles.chips}>
-              {options.map(([id, label]) => (
-                <ChoiceChip
-                  key={id}
-                  label={label}
-                  // A visit has no colour: it leaves the state as it was.
-                  color={
-                    kind === "status"
-                      ? (statusMaps.borderColors[id] ?? UNKNOWN_COLOR)
-                      : undefined
-                  }
-                  checked={isSameType(value, { kind, id })}
-                  disabled={disabled}
-                  onPress={() => onChange({ kind, id })}
-                />
-              ))}
-            </View>
-          </View>
+          <TypeChips
+            key={kind}
+            title={title}
+            options={options}
+            selected={value?.kind === kind ? value.id : undefined}
+            // A visit has no colour: it leaves the state as it was.
+            colorOf={
+              kind === "status"
+                ? (id) => statusMaps.borderColors[id] ?? UNKNOWN_COLOR
+                : undefined
+            }
+            disabled={disabled}
+            onChange={(id) => onChange({ kind, id })}
+          />
         ))}
       </View>
       {!!detail && (
@@ -132,11 +121,5 @@ export function RecordTypeField({
 
 const styles = StyleSheet.create({
   groups: { gap: 14 },
-  groupTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  chips: { flexDirection: "row", flexWrap: "wrap", columnGap: 8 },
   note: { fontSize: 13, lineHeight: 18, marginTop: 10 },
 });

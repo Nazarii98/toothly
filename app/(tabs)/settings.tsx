@@ -43,7 +43,7 @@ type OpenModal = "theme" | "language" | "password" | "delete" | null;
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const { colors, preference, setPreference } = useAppTheme();
-  const { profileName } = useProfileData();
+  const { profileId, profileName } = useProfileData();
   const { user, signOut } = useAuth();
   const router = useRouter();
   const headerHeight = useTabHeaderHeight();
@@ -93,10 +93,12 @@ export default function SettingsScreen() {
       >
         <SettingsSection>
           <SettingsRow
-            icon="people-outline"
-            label={t("profiles.title")}
-            value={profileName}
-            onPress={() => router.push("/profiles")}
+            icon="person-outline"
+            label={t("nav.profile")}
+            value={profileName || undefined}
+            onPress={
+              profileId ? () => router.push(`/profile/${profileId}`) : undefined
+            }
           />
           <SettingsRow
             icon={THEME_ICONS[preference]}

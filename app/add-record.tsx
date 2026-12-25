@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, StyleSheet } from "react-native";
+import { Alert } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
@@ -31,7 +31,11 @@ import {
 import { saveInBackground } from "../src/utils/saveInBackground";
 import { statusMapsFor } from "../src/utils/childTeeth";
 import { isToothId, quadrantName, toothName } from "../src/utils/teeth";
-import { recordTypeFields, type RecordType } from "../src/utils/toothRecords";
+import {
+  NOTE_TYPE,
+  recordTypeFields,
+  type RecordType,
+} from "../src/utils/toothRecords";
 
 const DEFAULT_PROCEDURE = "checkup";
 
@@ -60,7 +64,6 @@ export default function AddRecordModal() {
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [openedAt] = useState(() => new Date());
   const [date, setDate] = useState(openedAt);
-  const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [chosenType, setType] = useState<RecordType>();
   const [chosenProcedure, setProcedureType] = useState(DEFAULT_PROCEDURE);
@@ -82,7 +85,7 @@ export default function AddRecordModal() {
   );
 
   const isGeneral = target === null;
-  const typeMissing = !isGeneral && !type;
+  const typeMissing = !isGeneral && !type && !notes.trim();
 
   // Losing access switches the active profile; never save into another person's.
   const [openedProfile, setOpenedProfile] = useState(profileId);
@@ -107,14 +110,12 @@ export default function AddRecordModal() {
         target === null
           ? addGlobalProcedure({
               ...base,
-              title:
-                title.trim() ||
-                (globalCategoryMaps.labels[procedureType] ?? procedureType),
+              title: globalCategoryMaps.labels[procedureType] ?? procedureType,
               type: procedureType,
             })
           : addToothEvent(target, {
               ...base,
-              ...(type ? recordTypeFields(type) : null),
+              ...recordTypeFields(type ?? NOTE_TYPE),
               ...(user ? { changedBy: user.uid } : null),
               ...(user?.email ? { changedByEmail: user.email } : null),
             }),
@@ -127,9 +128,7 @@ export default function AddRecordModal() {
     (notes.trim().length > 0 ||
       !isSameDay(date, openedAt) ||
       target !== lockedTooth ||
-      (isGeneral
-        ? title.trim().length > 0 || procedureType !== DEFAULT_PROCEDURE
-        : !!type));
+      (isGeneral ? procedureType !== DEFAULT_PROCEDURE : !!type));
 
   const { leave } = useUnsavedChangesGuard(isDirty, save);
 
@@ -177,7 +176,6 @@ export default function AddRecordModal() {
 
         {isGeneral ? (
           <CategoryField
-            label={t("global.typeLabel")}
             value={procedureType}
             onChange={setProcedureType}
             maps={globalCategoryMaps}
@@ -202,15 +200,6 @@ export default function AddRecordModal() {
             onChange={setDate}
             disabled={readOnly}
           />
-          {isGeneral && (
-            <TextField
-              containerStyle={styles.title}
-              placeholder={t("record.titlePlaceholderGlobal")}
-              value={title}
-              onChangeText={setTitle}
-              editable={!readOnly}
-            />
-          )}
           <TextField
             placeholder={t("record.notesPlaceholder")}
             value={notes}
@@ -227,6 +216,7 @@ export default function AddRecordModal() {
         selected={target}
         teeth={data.teeth}
         child={child}
+        statusMaps={commonStatusMaps}
         onSelect={(next) => {
           setTarget(next);
           setTargetPickerOpen(false);
@@ -235,7 +225,3 @@ export default function AddRecordModal() {
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  title: { marginBottom: 10 },
-});

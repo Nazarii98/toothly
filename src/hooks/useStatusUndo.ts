@@ -1,20 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useCallback, useState } from "react";
 import {
   deleteToothEvent,
   newToothEventId,
   setToothStatus,
+  updateToothEvent,
 } from "../store/teethStore";
-import type { AppData, ToothId, ToothStatus } from "../types";
+import {
+  ERUPTED_STATUS,
+  getCurrentStatus,
+  SHED_STATUS,
+  type AppData,
+  type ToothId,
+  type ToothStatus,
+} from "../types";
 import { saveInBackground } from "../utils/saveInBackground";
 
-const UNDO_MS = 8000;
+type LastChange = {
+  profileId: string;
+  toothId: ToothId;
+  eventId: string;
+  status: ToothStatus;
+  /** What the tooth had before. */
+  previous: ToothStatus | undefined;
+};
 
-type LastChange = { profileId: string; toothId: ToothId; eventId: string };
+/** Falling out and coming out are events of their own, not a corrected state. */
+const isOrdinary = (status: ToothStatus) =>
+  status !== SHED_STATUS && status !== ERUPTED_STATUS;
 
 /**
- * Changes a tooth's status and can take the last change back for a while. The
- * store applies both at once and saves them in order, so this works offline too.
+ * Changes a tooth's status. Until `forget` is called, further changes correct
+ * the record just made, and it can be taken back. The store applies all of this
+ * at once and saves it in order, so this works offline too.
  */
 export function useStatusUndo(
   profileId: string | null,
@@ -22,28 +39,44 @@ export function useStatusUndo(
   user: { uid: string; email: string | null } | null,
 ) {
   const [last, setLast] = useState<LastChange | null>(null);
-
-  useEffect(() => {
-    if (!last) return;
-    let current = true;
-    const timer = setTimeout(async () => {
-      // Reaching the button takes much longer with a screen reader, so there
-      // it stays until the next change.
-      const keep = await AccessibilityInfo.isScreenReaderEnabled().catch(
-        () => false,
-      );
-      if (current && !keep) setLast(null);
-    }, UNDO_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [last]);
-
   const forget = useCallback(() => setLast(null), []);
 
-  const changeStatus = (toothId: ToothId, status: ToothStatus) => {
-    if (!profileId) return;
+  // The event is looked up, because a failed save or another device may have
+  // removed it already.
+  const undoable =
+    last &&
+    last.profileId === profileId &&
+    teeth?.[last.toothId]?.events.some((e) => e.id === last.eventId)
+      ? last
+      : null;
+
+  const undo = () => {
+    if (!undoable) return;
+    saveInBackground(deleteToothEvent(undoable.toothId, undoable.eventId));
+    setLast(null);
+  };
+
+  /** Returns false when this only took the last record back. */
+  const changeStatus = (toothId: ToothId, status: ToothStatus): boolean => {
+    if (!profileId) return false;
+    const previous = getCurrentStatus(teeth?.[toothId]);
+    if (
+      undoable?.toothId === toothId &&
+      isOrdinary(undoable.status) &&
+      isOrdinary(status) &&
+      // Otherwise somebody else has recorded a newer state meanwhile.
+      previous === undoable.status
+    ) {
+      if (status === undoable.previous) {
+        undo();
+        return false;
+      }
+      saveInBackground(
+        updateToothEvent(toothId, undoable.eventId, { statusAfter: status }),
+      );
+      setLast({ ...undoable, status });
+      return true;
+    }
     const eventId = newToothEventId();
     saveInBackground(
       setToothStatus(
@@ -54,23 +87,9 @@ export function useStatusUndo(
         eventId,
       ),
     );
-    setLast({ profileId, toothId, eventId });
+    setLast({ profileId, toothId, eventId, status, previous });
+    return true;
   };
 
-  // The event is looked up, because a failed save or another device may have
-  // removed it already.
-  const undoableTooth =
-    last &&
-    last.profileId === profileId &&
-    teeth?.[last.toothId]?.events.some((e) => e.id === last.eventId)
-      ? last.toothId
-      : null;
-
-  const undo = () => {
-    if (!last || !undoableTooth) return;
-    saveInBackground(deleteToothEvent(last.toothId, last.eventId));
-    setLast(null);
-  };
-
-  return { changeStatus, undoableTooth, undo, forget };
+  return { changeStatus, undoable, undo, forget };
 }

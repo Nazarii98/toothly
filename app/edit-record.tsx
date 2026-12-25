@@ -31,6 +31,7 @@ import { statusMapsFor } from "../src/utils/childTeeth";
 import {
   describeRecord,
   getRecordType,
+  NOTE_TYPE,
   recordTypeFields,
 } from "../src/utils/toothRecords";
 
@@ -122,6 +123,12 @@ function EditRecordForm({
     type && !isSameType(type, initialType) ? recordTypeFields(type) : null;
   const dateChanged = !isSameDay(date, initialDate);
   const hasChanges = notesChanged || !!typeFields || dateChanged;
+  // Without its text a note says nothing.
+  const typeMissing =
+    (!type || isSameType(type, NOTE_TYPE)) &&
+    notesChanged &&
+    !notes.trim() &&
+    !initial.title;
 
   const describe = (event: ToothEvent) =>
     describeRecord(event, statusMaps, toothCategoryMaps, t);
@@ -132,6 +139,11 @@ function EditRecordForm({
 
   const save = () => {
     if (!canSave) return;
+    // Also reached from the "unsaved changes" question, not only the button.
+    if (typeMissing) {
+      Alert.alert(t("record.typeRequired"));
+      return;
+    }
     leave(() => {
       if (!hasChanges) return;
       // Only what changed, so a concurrent edit of other fields survives.
@@ -181,6 +193,7 @@ function EditRecordForm({
       <RecordFormLayout
         canSave={canSave}
         onSave={save}
+        blockedReason={typeMissing ? t("record.typeRequired") : undefined}
         notice={notice}
         deleteLabel={t("record.deleteRecord")}
         onDelete={canDelete ? handleDelete : undefined}

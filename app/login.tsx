@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
 import { useAppTheme } from "../src/theme";
 import { useBusy } from "../src/hooks/useBusy";
+import { forgetSharedEmail, useSharedEmail } from "../src/hooks/useSharedEmail";
 import {
   AuthScreen,
   EmailField,
@@ -20,7 +21,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const passwordRef = useRef<TextInput>(null);
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useSharedEmail();
   const [password, setPassword] = useState("");
   const [signingIn, runSignIn] = useBusy();
   const [resetting, runReset] = useBusy();
@@ -34,6 +35,7 @@ export default function LoginScreen() {
       }
       try {
         await signIn(trimmed, password);
+        forgetSharedEmail();
       } catch (e) {
         Alert.alert(t("login.loginError"), authErrorMessage(e, t));
       }

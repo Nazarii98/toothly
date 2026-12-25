@@ -20,6 +20,7 @@ import type { GlobalProcedure } from "../src/types";
 import {
   firstParam,
   isSameDay,
+  isTypeName,
   parseDate,
   pickOffered,
   toPastISO,
@@ -64,7 +65,14 @@ function EditGlobalForm({
 
   const initialNotes = initial.notes ?? "";
   const [initialDate] = useState(() => parseDate(initial.date));
-  const [title, setTitle] = useState(initial.title);
+  const initialTitle = initial.title.trim();
+  // A name that only repeats the type follows it and needs no field.
+  const [hasOwnTitle] = useState(
+    () =>
+      !!initialTitle &&
+      !isTypeName(initialTitle, initial.type, globalCategoryMaps),
+  );
+  const [title, setTitle] = useState(initialTitle);
   const [notes, setNotes] = useState(initialNotes);
   const [chosenType, setType] = useState(initial.type);
   const [date, setDate] = useState(initialDate);
@@ -74,23 +82,28 @@ function EditGlobalForm({
 
   const canSave = canEdit && !deleted;
 
-  const titleChanged = title.trim() !== initial.title.trim();
   const notesChanged = notes.trim() !== initialNotes.trim();
   const typeChanged = type !== initial.type;
+  const typeName = globalCategoryMaps.labels[type] ?? type;
+  const newTitle = hasOwnTitle
+    ? title.trim() || typeName
+    : typeChanged
+      ? typeName
+      : initialTitle;
+  const titleChanged = newTitle !== initialTitle;
   const dateChanged = !isSameDay(date, initialDate);
   const hasChanges = titleChanged || notesChanged || typeChanged || dateChanged;
 
   const save = () => {
     if (!canSave) return;
-    if (!title.trim()) {
-      Alert.alert(t("common.error"), t("common.enterTitle"));
-      return;
-    }
     leave(() => {
       if (!hasChanges) return;
       saveInBackground(
         updateGlobalProcedure(initial.id, {
-          ...(titleChanged ? { title: title.trim() } : null),
+          // Imported procedures may have come without a title.
+          ...(titleChanged || !initialTitle
+            ? { title: newTitle || typeName }
+            : null),
           ...(notesChanged ? { notes: notes.trim() } : null),
           ...(typeChanged ? { type } : null),
           ...(dateChanged ? { date: toPastISO(date) } : null),
@@ -103,14 +116,6 @@ function EditGlobalForm({
     canSave && hasChanges,
     save,
   );
-
-  const changeType = (next: string) => {
-    // A title that was filled in from the type name follows the new type.
-    if (title.trim() === globalCategoryMaps.labels[type]) {
-      setTitle(globalCategoryMaps.labels[next] ?? title);
-    }
-    setType(next);
-  };
 
   const handleDelete = () => {
     Alert.alert(t("global.deleteTitle"), initial.title, [
@@ -148,9 +153,9 @@ function EditGlobalForm({
         onDelete={canSave ? handleDelete : undefined}
       >
         <CategoryField
-          label={t("global.typeLabel")}
           value={type}
-          onChange={changeType}
+          stored={initial.type}
+          onChange={setType}
           maps={globalCategoryMaps}
           disabled={!canSave}
         />
@@ -162,13 +167,15 @@ function EditGlobalForm({
             onChange={setDate}
             disabled={!canSave}
           />
-          <TextField
-            containerStyle={styles.title}
-            placeholder={t("global.titlePlaceholder")}
-            value={title}
-            onChangeText={setTitle}
-            editable={!readOnly}
-          />
+          {hasOwnTitle && (
+            <TextField
+              containerStyle={styles.title}
+              placeholder={t("global.titlePlaceholder")}
+              value={title}
+              onChangeText={setTitle}
+              editable={!readOnly}
+            />
+          )}
           <TextField
             placeholder={t("global.notesPlaceholder")}
             value={notes}

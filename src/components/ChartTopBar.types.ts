@@ -14,6 +14,8 @@ export type ChartTopBarProps = {
   /** null until the saved choice is read. */
   view: ChartView | null;
   onSelectProfile: (id: string) => void;
-  onManageProfiles: () => void;
+  /** Opens the page of the current profile. */
+  onOpenProfile: () => void;
+  onAddProfile: () => void;
   onChangeView: (view: ChartView) => void;
 };

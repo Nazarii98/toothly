@@ -143,18 +143,8 @@ function RootStack() {
         />
         <Stack.Screen name="tooth/[id]" redirect={!user} />
         <Stack.Screen
-          name="procedures"
-          options={{ title: t("nav.procedures") }}
-          redirect={!user}
-        />
-        <Stack.Screen
           name="profiles"
-          options={{ title: t("profiles.title") }}
-          redirect={!user}
-        />
-        <Stack.Screen
-          name="global-detail"
-          options={{ title: t("nav.globalDetail") }}
+          options={{ headerShown: false }}
           redirect={!user}
         />
         <Stack.Screen
