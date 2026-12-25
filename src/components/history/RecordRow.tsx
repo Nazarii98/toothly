@@ -8,12 +8,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { cardSurface, useAppTheme } from "../../theme";
+import { cardSurface, useAppTheme, rounded } from "../../theme";
 import type { HistoryItem } from "../../utils/historyItems";
 import type { RecordSummary } from "../../utils/toothRecords";
-import { StatusDot } from "../StatusDot";
+import { markColorOn, outlineColor } from "../../utils/colors";
+import { RecordDetails } from "./RecordDetails";
 
-const TITLE_LINE = 20;
 /** The badge has a fixed size, so its number grows only so far. */
 const BADGE_FONT_SCALE = 1.3;
 /** With larger text the date needs a line of its own. */
@@ -24,12 +24,10 @@ type Props = RecordSummary & {
   date: string;
   /** Email, when somebody else made the record. */
   author?: string;
-  /** Off on the screen of one tooth, where all records are about it. */
-  showPlace?: boolean;
   onPress: (item: HistoryItem) => void;
 };
 
-/** A record, the same on every screen. */
+/** A record in the history of the whole mouth. */
 export const RecordRow = memo(function RecordRow({
   item,
   title,
@@ -38,7 +36,6 @@ export const RecordRow = memo(function RecordRow({
   notes,
   date,
   author,
-  showPlace = true,
   onPress,
 }: Props) {
   const { t } = useTranslation();
@@ -64,8 +61,8 @@ export const RecordRow = memo(function RecordRow({
       onPress={() => onPress(item)}
       accessibilityRole="button"
       accessibilityLabel={[
-        showPlace && toothId && t("tooth.title", { id: toothId }),
-        showPlace && place,
+        toothId && t("tooth.title", { id: toothId }),
+        place,
         color ? `${t("chart.status")}: ${title}` : title,
         detail,
         notes,
@@ -75,68 +72,44 @@ export const RecordRow = memo(function RecordRow({
         .filter(Boolean)
         .join(", ")}
     >
-      {showPlace && (
-        <View
-          style={[
-            styles.badge,
-            { backgroundColor: toothId ? colors.accent : colors.accentBg },
-          ]}
-        >
-          {toothId ? (
-            <Text
-              style={[styles.badgeText, { color: colors.onAccent }]}
-              maxFontSizeMultiplier={BADGE_FONT_SCALE}
-            >
-              {toothId}
-            </Text>
-          ) : (
-            <Ionicons name="medical-outline" size={18} color={colors.accent} />
-          )}
-        </View>
-      )}
-      {/* The badge already marks a whole-mouth procedure. */}
-      {toothId && (
-        <View style={[styles.mark, { height: TITLE_LINE * fontScale }]}>
-          {color ? (
-            <StatusDot color={color} />
-          ) : (
-            <Ionicons
-              name="document-text-outline"
-              size={16}
-              color={colors.textTertiary}
-            />
-          )}
-        </View>
-      )}
+      <View
+        style={[
+          styles.badge,
+          // The status is the colour of the badge, as it is on the chart.
+          color
+            ? {
+                backgroundColor: color,
+                borderColor: outlineColor(color, colors),
+              }
+            : {
+                backgroundColor: colors.accentBg,
+                borderColor: colors.accentBg,
+              },
+        ]}
+      >
+        {toothId ? (
+          <Text
+            style={[
+              styles.badgeText,
+              { color: color ? markColorOn(color) : colors.accent },
+            ]}
+            maxFontSizeMultiplier={BADGE_FONT_SCALE}
+          >
+            {toothId}
+          </Text>
+        ) : (
+          <Ionicons name="medical-outline" size={18} color={colors.accent} />
+        )}
+      </View>
       <View style={styles.content}>
         <View style={!stacked && styles.titleLine}>
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
           {dateText}
         </View>
-        {showPlace && (
-          <Text style={[styles.small, { color: colors.textTertiary }]}>
-            {place}
-          </Text>
-        )}
-        {[detail, notes].map((text, i) =>
-          text ? (
-            <Text
-              key={i}
-              style={[styles.text, { color: colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              {text}
-            </Text>
-          ) : null,
-        )}
-        {author && (
-          <Text
-            style={[styles.small, { color: colors.textTertiary }]}
-            numberOfLines={1}
-          >
-            {author}
-          </Text>
-        )}
+        <Text style={[styles.place, { color: colors.textTertiary }]}>
+          {place}
+        </Text>
+        <RecordDetails detail={detail} notes={notes} author={author} />
       </View>
       <Ionicons
         name="chevron-forward"
@@ -155,7 +128,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 14,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    ...rounded(16),
     marginBottom: 8,
   },
   pressed: { opacity: 0.6 },
@@ -163,22 +136,21 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { fontSize: 12, fontWeight: "700" },
-  mark: { width: 16, alignItems: "center", justifyContent: "center" },
+  badgeText: { fontSize: 13, fontWeight: "700" },
   content: { flex: 1, gap: 2 },
   titleLine: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   title: {
     flexGrow: 1,
     flexShrink: 1,
     fontSize: 15,
-    lineHeight: TITLE_LINE,
+    lineHeight: 20,
     fontWeight: "600",
   },
   date: { fontSize: 12, lineHeight: 16 },
-  text: { fontSize: 13, lineHeight: 18 },
-  small: { fontSize: 12, lineHeight: 16 },
+  place: { fontSize: 12, lineHeight: 16 },
   chevron: { alignSelf: "center" },
 });

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { cardSurface, useAppTheme } from "../theme";
+import { cardSurface, useAppTheme, rounded } from "../theme";
 import type { StatusMaps, ToothId, ToothStatus } from "../types";
 import { describeState } from "../utils/toothState";
 import { useReduceMotion } from "./ChartHistoryMotion";
@@ -33,7 +33,6 @@ type Props = {
   canUndo: boolean;
   onChangeStatus: (status: ToothStatus) => void;
   onUndo: () => void;
-  onManageStatuses: () => void;
   onOpenRecords: () => void;
   onAddRecord: () => void;
   onClose: () => void;
@@ -51,7 +50,6 @@ export function ToothCard({
   canUndo,
   onChangeStatus,
   onUndo,
-  onManageStatuses,
   onOpenRecords,
   onAddRecord,
   onClose,
@@ -194,7 +192,6 @@ export function ToothCard({
           label={t("tooth.stateToday")}
           maxFontScale={MAX_FONT_SCALE}
           onSelect={onChangeStatus}
-          onManage={onManageStatuses}
         />
       ) : (
         <View style={styles.statusRow}>
@@ -272,7 +269,7 @@ const styles = StyleSheet.create({
   // The same surface as the history panel it covers.
   card: {
     marginHorizontal: 16,
-    borderRadius: 20,
+    ...rounded(20),
     paddingTop: 9,
     paddingBottom: 9,
   },
@@ -291,7 +288,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     height: 28,
-    borderRadius: 14,
+    ...rounded(14),
     paddingHorizontal: 11,
   },
   undoText: { fontSize: 13, fontWeight: "700" },
@@ -326,7 +323,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 8,
-    borderRadius: 12,
+    ...rounded(12),
   },
   actionText: { flexShrink: 1, fontSize: 14, fontWeight: "600" },
 });

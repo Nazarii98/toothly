@@ -32,7 +32,6 @@ export interface ColorTokens {
   inputBg: string;
   badgeBg: string;
   statusOptionBg: string;
-  glassCard: string;
   isDark: boolean;
 }
 
@@ -56,7 +55,6 @@ const lightColors: ColorTokens = {
   inputBg: "#f1ece2",
   badgeBg: "#e2e8d9",
   statusOptionBg: "#eee8dd",
-  glassCard: "rgba(253,251,247,0.82)",
   isDark: false,
 };
 
@@ -79,7 +77,6 @@ const darkColors: ColorTokens = {
   inputBg: "#1f2d27",
   badgeBg: "#1e3d32",
   statusOptionBg: "#23332c",
-  glassCard: "rgba(23,35,30,0.84)",
   isDark: true,
 };
 
@@ -87,6 +84,12 @@ const THEME_COLORS: Record<Exclude<ThemePreference, "system">, ColorTokens> = {
   light: lightColors,
   dark: darkColors,
 };
+
+/** Corners that bend gradually, like those of the iOS system (Android draws
+ * plain arcs). Use it for everything but circles. */
+export function rounded(radius: number) {
+  return { borderRadius: radius, borderCurve: "continuous" } as const;
+}
 
 /** The surface of every card: a thin lit edge and a soft shadow. */
 export function cardSurface({ card, isDark }: ColorTokens): ViewStyle {

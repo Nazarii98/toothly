@@ -1,9 +1,8 @@
 import React, { useRef, useState } from "react";
-import { Alert, StyleSheet, TextInput } from "react-native";
+import { Alert, TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
-import { useAppTheme } from "../src/theme";
 import { useBusy } from "../src/hooks/useBusy";
 import {
   AuthScreen,
@@ -15,7 +14,6 @@ import { authErrorMessage } from "../src/utils/authErrors";
 
 export default function RegisterScreen() {
   const { t } = useTranslation();
-  const { colors } = useAppTheme();
   const { signUp } = useAuth();
   const router = useRouter();
   const passwordRef = useRef<TextInput>(null);
@@ -48,8 +46,6 @@ export default function RegisterScreen() {
       }
     });
 
-  const inputStyle = [styles.password, { backgroundColor: colors.card }];
-
   return (
     <AuthScreen
       icon="person-add"
@@ -70,7 +66,7 @@ export default function RegisterScreen() {
         ref={passwordRef}
         kind="new"
         icon="lock-closed-outline"
-        containerStyle={inputStyle}
+        raised
         placeholder={t("login.passwordPlaceholder")}
         value={password}
         onChangeText={setPassword}
@@ -82,7 +78,7 @@ export default function RegisterScreen() {
         ref={confirmRef}
         kind="new"
         icon="lock-closed-outline"
-        containerStyle={inputStyle}
+        raised
         placeholder={t("register.confirmPasswordPlaceholder")}
         value={confirmPassword}
         onChangeText={setConfirmPassword}
@@ -97,7 +93,3 @@ export default function RegisterScreen() {
     </AuthScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  password: { height: 52, borderRadius: 14 },
-});

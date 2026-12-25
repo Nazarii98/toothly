@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { RecordPlaceholder } from "../src/components/RecordForm";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useStableHeaderHeight } from "../src/hooks/useStableHeaderHeight";
-import { cardSurface, useAppTheme } from "../src/theme";
+import { cardSurface, useAppTheme, rounded } from "../src/theme";
 import type { GlobalProcedure } from "../src/types";
 import { formatShortDateTime } from "../src/utils/recordForm";
 
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   },
 
   infoCard: {
-    borderRadius: 20,
+    ...rounded(20),
     padding: 20,
     marginBottom: 20,
     alignItems: "center",
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 14,
+    ...rounded(14),
   },
   infoBadgeText: {
     fontSize: 13,
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   },
 
   emptyState: {
-    borderRadius: 20,
+    ...rounded(20),
     paddingVertical: 32,
     paddingHorizontal: 24,
     alignItems: "center",
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingVertical: 12,
     paddingHorizontal: 20,
-    borderRadius: 18,
+    ...rounded(18),
   },
   emptyCtaText: {
     fontSize: 15,
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
 
   recordCard: {
-    borderRadius: 20,
+    ...rounded(20),
     padding: 18,
     marginBottom: 12,
   },
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 10,
+    ...rounded(10),
   },
   recordStatusText: {
     fontSize: 12,

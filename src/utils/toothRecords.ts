@@ -12,17 +12,6 @@ import { UNKNOWN_COLOR } from "./colors";
  */
 export type RecordType = { kind: "status" | "category"; id: string };
 
-/**
- * Built-in categories that repeat a state ("Filling" and "Filled"). Not offered
- * any more, but older records keep them.
- */
-const REPLACED_BY_STATUS = new Set(["treatment", "filling", "extraction"]);
-
-/** Categories that can be chosen for a new record, as [id, label]. */
-export function offeredCategories(maps: StatusMaps): [string, string][] {
-  return maps.options.filter(([id]) => !REPLACED_BY_STATUS.has(id));
-}
-
 export function getRecordType(event: ToothEvent): RecordType | undefined {
   if (event.statusAfter) return { kind: "status", id: event.statusAfter };
   if (event.category) return { kind: "category", id: event.category };

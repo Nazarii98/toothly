@@ -22,7 +22,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { cardSurface, useAppTheme } from "../../src/theme";
+import { cardSurface, useAppTheme, rounded } from "../../src/theme";
 import { useAuth } from "../../src/AuthProvider";
 import { DentalChart } from "../../src/components/DentalChart";
 import { ChartTopBar } from "../../src/components/ChartTopBar";
@@ -39,6 +39,9 @@ import {
   getStatusesAt,
 } from "../../src/chartHistory";
 import { ToothCard } from "../../src/components/ToothCard";
+import { jawOf } from "../../src/components/chart2d/geometry";
+import type { PresetName } from "../../src/components/dental3d/engine/pose";
+import { useWarm3D } from "../../src/hooks/useWarm3D";
 import { useChartPreferences } from "../../src/hooks/useChartPreferences";
 import { useProfileData } from "../../src/hooks/useProfileData";
 import { useStatusUndo } from "../../src/hooks/useStatusUndo";
@@ -101,6 +104,14 @@ function ChartContent() {
   } | null>(null);
   const { view, changeView, leaveBroken3D, showHint, dismissHint } =
     useChartPreferences();
+  const { warm, drop3D, proven3D } = useWarm3D(view);
+  const [shown3D, setShown3D] = useState(false);
+  /** The same in 2D and 3D, so that switching shows the same teeth. */
+  const [preset, setPreset] = useState<PresetName>("both");
+  const handle3DError = () => {
+    drop3D();
+    if (view === "3d") leaveBroken3D();
+  };
   // Scrolling would take vertical drags away from the 3D model.
   const [turning3D, setTurning3D] = useState(false);
   useEffect(() => setTurning3D(false), [view]);
@@ -252,6 +263,17 @@ function ChartContent() {
     });
   }, [isToothOpen, toothCardHeight, visibleBottom]);
 
+  // The arrows of another day must not point at teeth that are out of view.
+  useEffect(() => {
+    setPreset((current) =>
+      (current === "upper" || current === "lower") &&
+      markedTeeth?.some((id) => jawOf(id) !== current)
+        ? "both"
+        : current,
+    );
+    // Only a new day matters: the jaw may be chosen again afterwards.
+  }, [markedTeeth]);
+
   const chartProps = {
     maxWidth: chartArea.width,
     maxHeight: chartArea.height,
@@ -261,7 +283,13 @@ function ChartContent() {
     markedTeeth,
     selectedTooth,
     onSelectTooth: selectTooth,
+    preset,
+    onChangePreset: setPreset,
   };
+  // Stays mounted behind the 3D view, but is not drawn again until it shows.
+  const hides2D = view === "3d" && shown3D;
+  const flatProps = useRef(chartProps);
+  if (!hides2D) flatProps.current = chartProps;
 
   return (
     <View
@@ -275,15 +303,17 @@ function ChartContent() {
         },
       ]}
     >
-      <ChartTopBar
-        profiles={profiles}
-        currentProfileId={profileId}
-        profileName={profileName}
-        view={view}
-        onSelectProfile={selectProfile}
-        onManageProfiles={() => router.push("/profiles")}
-        onChangeView={changeView}
-      />
+      <View style={styles.topBar}>
+        <ChartTopBar
+          profiles={profiles}
+          currentProfileId={profileId}
+          profileName={profileName}
+          view={view}
+          onSelectProfile={selectProfile}
+          onManageProfiles={() => router.push("/profiles")}
+          onChangeView={changeView}
+        />
+      </View>
 
       {/* The hint takes space, so the chart is laid out once that is known. */}
       {showHint !== null && (
@@ -323,16 +353,28 @@ function ChartContent() {
               onPress={() => selectTooth(null)}
               accessible={false}
             >
-              {view === "3d" ? (
-                chartArea.width > 0 && (
+              {/* Also stands in for the 3D view until that has started. */}
+              <View
+                style={hides2D && styles.hidden}
+                pointerEvents={hides2D ? "none" : "auto"}
+                {...(hides2D && HIDDEN_FROM_SCREEN_READERS)}
+              >
+                <DentalChart {...flatProps.current} hidden={hides2D} />
+              </View>
+              {warm && chartArea.width > 0 && (
+                <View
+                  style={styles.chartCenter}
+                  pointerEvents={shown3D ? "box-none" : "none"}
+                >
                   <LazyDentalChart3D
                     {...chartProps}
-                    onError={leaveBroken3D}
+                    active={view === "3d"}
+                    onShownChange={setShown3D}
+                    onReady={proven3D}
+                    onError={handle3DError}
                     onInteractionChange={setTurning3D}
                   />
-                )
-              ) : (
-                <DentalChart {...chartProps} />
+                </View>
               )}
             </Pressable>
           </View>
@@ -421,7 +463,6 @@ function ChartContent() {
                     }
                     onChangeStatus={handleStatusSelect}
                     onUndo={undo}
-                    onManageStatuses={() => leaveTo("/statuses")}
                     onOpenRecords={() => leaveTo(`/tooth/${selectedTooth}`)}
                     onAddRecord={() =>
                       leaveTo(`/add-record?toothId=${selectedTooth}`)
@@ -440,6 +481,8 @@ function ChartContent() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  // The buttons' shadows fall on the chart; the opaque 3D view would cut them.
+  topBar: { zIndex: 1 },
   scroll: { flex: 1 },
   content: { flexGrow: 1, paddingTop: CONTENT_TOP },
   contentWide: { flexDirection: "row" },
@@ -482,7 +525,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginHorizontal: 16,
     padding: 14,
-    borderRadius: 14,
+    ...rounded(14),
   },
   errorText: {
     flex: 1,

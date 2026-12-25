@@ -1,34 +1,34 @@
 import React, { useState } from "react";
 import {
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../../src/theme";
 import type { ThemePreference } from "../../src/store/themeStore";
+import { useProfileData } from "../../src/hooks/useProfileData";
 import { useAuth } from "../../src/AuthProvider";
 import { LANGUAGES, changeLanguage } from "../../src/i18n";
 import { LINKS, openLink } from "../../src/utils/links";
-import { SegmentedSwitch } from "../../src/components/SegmentedSwitch";
 import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
 import {
   SettingsRow,
   SettingsSection,
 } from "../../src/components/settings/SettingsSection";
-import {
-  SettingsModal,
-  SettingsOption,
-} from "../../src/components/settings/SettingsModal";
+import { Sheet } from "../../src/components/Sheet";
+import { SheetOption } from "../../src/components/SheetOption";
 import {
   ChangePasswordModal,
   DeleteAccountModal,
 } from "../../src/components/settings/AccountModals";
+import appConfig from "../../app.json";
 
 const THEME_ICONS: Record<ThemePreference, keyof typeof Ionicons.glyphMap> = {
   system: "phone-portrait-outline",
@@ -38,55 +38,12 @@ const THEME_ICONS: Record<ThemePreference, keyof typeof Ionicons.glyphMap> = {
 
 const THEMES = Object.keys(THEME_ICONS) as ThemePreference[];
 
-type OpenModal = "language" | "password" | "delete" | null;
-
-const PAGE_PADDING = 20;
-const ROW_PADDING = 16;
-
-/** Three choices side by side, or a list when the text is too large for that. */
-function ThemeSetting() {
-  const { t } = useTranslation();
-  const { preference, setPreference } = useAppTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const sideBySide = fontScale <= 1.2 && width / fontScale >= 300;
-
-  return (
-    <View>
-      <SettingsRow icon={THEME_ICONS[preference]} label={t("settings.theme")} />
-      {sideBySide ? (
-        <View style={styles.themeSwitch}>
-          <SegmentedSwitch
-            label={t("settings.theme")}
-            options={THEMES.map((value) => t(`themes.${value}`))}
-            selectedIndex={THEMES.indexOf(preference)}
-            onSelect={(i) => setPreference(THEMES[i])}
-            width={Math.min(width - (PAGE_PADDING + ROW_PADDING) * 2, 420)}
-          />
-        </View>
-      ) : (
-        <View
-          style={styles.themeList}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={t("settings.theme")}
-        >
-          {THEMES.map((value) => (
-            <SettingsOption
-              key={value}
-              icon={THEME_ICONS[value]}
-              label={t(`themes.${value}`)}
-              selected={preference === value}
-              onPress={() => setPreference(value)}
-            />
-          ))}
-        </View>
-      )}
-    </View>
-  );
-}
+type OpenModal = "theme" | "language" | "password" | "delete" | null;
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
-  const { colors } = useAppTheme();
+  const { colors, preference, setPreference } = useAppTheme();
+  const { profileName } = useProfileData();
   const { user, signOut } = useAuth();
   const router = useRouter();
   const headerHeight = useTabHeaderHeight();
@@ -136,30 +93,28 @@ export default function SettingsScreen() {
       >
         <SettingsSection>
           <SettingsRow
-            icon="person"
+            icon="people-outline"
             label={t("profiles.title")}
+            value={profileName}
             onPress={() => router.push("/profiles")}
           />
           <SettingsRow
-            icon="color-palette-outline"
-            label={t("settings.statusesMenu")}
-            onPress={() => router.push("/statuses")}
+            icon={THEME_ICONS[preference]}
+            label={t("settings.theme")}
+            value={t(`themes.${preference}`)}
+            onPress={() => setOpenModal("theme")}
           />
-        </SettingsSection>
-
-        <SettingsSection title={t("settings.appearance")}>
-          <ThemeSetting />
           <SettingsRow
             icon="language-outline"
             label={t("settings.language")}
-            value={`${currentLang.flag} ${currentLang.label}`}
+            value={currentLang.label}
             onPress={() => setOpenModal("language")}
           />
         </SettingsSection>
 
-        <SettingsSection title={t("settings.account")}>
+        <SettingsSection>
           <SettingsRow
-            icon="mail"
+            icon="mail-outline"
             label={t("login.emailPlaceholder")}
             value={user?.email ?? "—"}
           />
@@ -171,34 +126,28 @@ export default function SettingsScreen() {
           <SettingsRow
             icon="log-out-outline"
             label={t("settings.signOut")}
-            destructive
+            kind="action"
             onPress={handleSignOut}
-          />
-          <SettingsRow
-            icon="trash-outline"
-            label={t("settings.deleteAccount")}
-            destructive
-            onPress={() => setOpenModal("delete")}
           />
         </SettingsSection>
 
-        <SettingsSection title={t("settings.general")}>
+        <SettingsSection>
           <SettingsRow
             icon="information-circle-outline"
             label={t("settings.aboutToothly")}
-            role="link"
+            kind="link"
             onPress={() => openLink(LINKS.about)}
           />
           <SettingsRow
             icon="shield-checkmark-outline"
             label={t("legal.privacyPolicy")}
-            role="link"
+            kind="link"
             onPress={() => openLink(LINKS.privacy)}
           />
           <SettingsRow
             icon="document-text-outline"
             label={t("legal.termsOfService")}
-            role="link"
+            kind="link"
             onPress={() => openLink(LINKS.terms)}
           />
           <SettingsRow
@@ -207,31 +156,67 @@ export default function SettingsScreen() {
             onPress={showModelCredit}
           />
         </SettingsSection>
+
+        {/* Apart from the rest, so that it is not pressed by mistake. */}
+        <Pressable
+          style={({ pressed }) => [styles.delete, pressed && styles.pressed]}
+          onPress={() => setOpenModal("delete")}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.deleteText, { color: colors.destructive }]}>
+            {t("settings.deleteAccount")}
+          </Text>
+        </Pressable>
+        <Text style={[styles.version, { color: colors.textTertiary }]}>
+          {`Toothly ${appConfig.expo.version}`}
+        </Text>
       </ScrollView>
 
       <TabHeader title={t("settings.title")} />
 
-      <SettingsModal
-        visible={openModal === "language"}
-        title={t("settings.language")}
-        closeLabel="done"
+      <Sheet
+        visible={openModal === "theme"}
+        title={t("settings.theme")}
         onClose={closeModal}
       >
-        <View style={styles.options}>
-          {LANGUAGES.map((lang) => (
-            <SettingsOption
-              key={lang.code}
-              emoji={lang.flag}
-              label={lang.label}
-              selected={i18n.language === lang.code}
-              onPress={() => {
-                changeLanguage(lang.code).catch(showError);
-                closeModal();
-              }}
-            />
-          ))}
-        </View>
-      </SettingsModal>
+        {THEMES.map((value) => (
+          <SheetOption
+            key={value}
+            leading={
+              <Ionicons
+                name={THEME_ICONS[value]}
+                size={22}
+                color={colors.accent}
+              />
+            }
+            label={t(`themes.${value}`)}
+            selected={preference === value}
+            onPress={() => {
+              setPreference(value);
+              closeModal();
+            }}
+          />
+        ))}
+      </Sheet>
+
+      <Sheet
+        visible={openModal === "language"}
+        title={t("settings.language")}
+        onClose={closeModal}
+      >
+        {LANGUAGES.map((lang) => (
+          <SheetOption
+            key={lang.code}
+            leading={<Text style={styles.flag}>{lang.flag}</Text>}
+            label={lang.label}
+            selected={i18n.language === lang.code}
+            onPress={() => {
+              changeLanguage(lang.code).catch(showError);
+              closeModal();
+            }}
+          />
+        ))}
+      </Sheet>
 
       <ChangePasswordModal
         visible={openModal === "password"}
@@ -247,12 +232,15 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: PAGE_PADDING },
-  options: { padding: 12 },
-  themeSwitch: {
-    alignItems: "center",
-    paddingHorizontal: ROW_PADDING,
-    paddingBottom: ROW_PADDING,
+  content: { paddingHorizontal: 16 },
+  flag: { fontSize: 22 },
+  delete: {
+    alignSelf: "center",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 16,
   },
-  themeList: { paddingHorizontal: 12, paddingBottom: 12 },
+  deleteText: { fontSize: 15, fontWeight: "500" },
+  pressed: { opacity: 0.6 },
+  version: { fontSize: 13, textAlign: "center", marginTop: 4 },
 });

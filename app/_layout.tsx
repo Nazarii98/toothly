@@ -148,13 +148,8 @@ function RootStack() {
           redirect={!user}
         />
         <Stack.Screen
-          name="statuses"
-          options={{ title: t("nav.statuses") }}
-          redirect={!user}
-        />
-        <Stack.Screen
           name="profiles"
-          options={{ title: t("nav.profiles") }}
+          options={{ title: t("profiles.title") }}
           redirect={!user}
         />
         <Stack.Screen
@@ -163,8 +158,8 @@ function RootStack() {
           redirect={!user}
         />
         <Stack.Screen
-          name="profile-access"
-          options={{ title: t("nav.profileAccess") }}
+          name="profile/[id]"
+          options={{ title: t("nav.profile") }}
           redirect={!user}
         />
         <Stack.Screen
@@ -189,7 +184,7 @@ function RootStack() {
           name="edit-record"
           options={{
             ...modalScreenOptions(colors),
-            title: t("record.editTitle"),
+            title: t("record.viewTitle"),
           }}
           redirect={!user}
         />

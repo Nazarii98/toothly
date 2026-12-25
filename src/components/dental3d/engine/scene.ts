@@ -173,6 +173,13 @@ export class DentalScene {
     this.fitCamera();
   }
 
+  /** Frees the drawing buffers, by far the largest part of the memory used. The
+   * model stays; `resize` brings the picture back. */
+  releaseBuffers() {
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(1, 1, false);
+  }
+
   setColors({ background, text, accent }: SceneColors) {
     this.renderer.setClearColor(background, 1);
     this.textColor.value.set(text);

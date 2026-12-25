@@ -11,13 +11,7 @@ import {
   subscribeToProfileData,
   updateProfileData,
 } from "./firestoreService";
-import {
-  addCustomChange,
-  deleteCustomChange,
-  procedureChange,
-  toothEventChange,
-  type Change,
-} from "./dataWrites";
+import { procedureChange, toothEventChange, type Change } from "./dataWrites";
 import { type RawDoc } from "./serialization";
 import type {
   AppData,
@@ -25,9 +19,6 @@ import type {
   ToothEvent,
   ToothStatus,
   GlobalProcedure,
-  CustomStatus,
-  CustomCategory,
-  CustomKind,
 } from "../types";
 
 // ── Synchronization ───────────────────────────────────────────────────────────
@@ -351,52 +342,4 @@ export async function updateGlobalProcedure(
 
 export async function deleteGlobalProcedure(id: string): Promise<void> {
   await mutate(procedureChange(id, () => null));
-}
-
-// ── Custom statuses & categories ──────────────────────────────────────────────
-
-const CUSTOM_ID_PREFIX: Record<CustomKind, string> = {
-  status: "custom",
-  toothCategory: "tcat",
-  globalCategory: "gcat",
-};
-
-async function addCustom(
-  kind: CustomKind,
-  item: Omit<CustomCategory, "id">,
-): Promise<CustomCategory> {
-  const id = `${CUSTOM_ID_PREFIX[kind]}_${Date.now()}_${randomId().slice(0, 4)}`;
-  const entry: CustomCategory = { ...item, id };
-  await mutate(addCustomChange(kind, entry));
-  return entry;
-}
-
-export function addCustomStatus(
-  status: Omit<CustomStatus, "id">,
-): Promise<CustomStatus> {
-  return addCustom("status", status);
-}
-
-export async function deleteCustomStatus(id: string): Promise<void> {
-  await mutate(deleteCustomChange("status", id));
-}
-
-export function addCustomToothCategory(
-  category: Omit<CustomCategory, "id">,
-): Promise<CustomCategory> {
-  return addCustom("toothCategory", category);
-}
-
-export async function deleteCustomToothCategory(id: string): Promise<void> {
-  await mutate(deleteCustomChange("toothCategory", id));
-}
-
-export function addCustomGlobalCategory(
-  category: Omit<CustomCategory, "id">,
-): Promise<CustomCategory> {
-  return addCustom("globalCategory", category);
-}
-
-export async function deleteCustomGlobalCategory(id: string): Promise<void> {
-  await mutate(deleteCustomChange("globalCategory", id));
 }

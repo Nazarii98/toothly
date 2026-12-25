@@ -44,6 +44,7 @@ export class ChartController {
   private frame: number | null = null;
   private lastTime = 0;
   private paused = false;
+  private asleep = false;
   private drawn = false;
   private maxPixelRatio = 2;
   private slowFrames = 0;
@@ -108,6 +109,7 @@ export class ChartController {
   resize(width: number, height: number) {
     if (width <= 0 || height <= 0) return;
     this.size = { width, height };
+    if (this.asleep) return;
     this.scene.resize(
       width,
       height,
@@ -130,19 +132,19 @@ export class ChartController {
   }
 
   setTeeth(looks: Record<string, ToothLook>) {
-    this.scene.setTeeth(looks, !this.reduceMotion);
+    this.scene.setTeeth(looks, this.animated);
     this.requestFrame();
   }
 
   setMarked(ids: string[]) {
-    this.scene.setMarked(ids, !this.reduceMotion);
+    this.scene.setMarked(ids, this.animated);
     this.requestFrame();
   }
 
   setSelected(id: string | null) {
     if (id === this.selected) return;
     this.selected = id;
-    this.scene.setSelected(id, !this.reduceMotion);
+    this.scene.setSelected(id, this.animated);
     // Not a touch on the model, but e.g. a screen reader's button.
     const { focus } = this.tween?.to ?? this.pose;
     if (id && this.scene.isAway(id, focus)) this.resetView();
@@ -158,24 +160,50 @@ export class ChartController {
     const to = this.scene.fitPreset(PRESETS[name]);
     this.preset = name;
     this.spin = null;
-    if (this.reduceMotion) this.pose = to;
-    else this.tween = { from: this.pose, to, time: 0 };
+    if (this.animated && this.drawn) {
+      this.tween = { from: this.pose, to, time: 0 };
+    } else {
+      this.tween = null;
+      this.pose = to;
+    }
     this.requestFrame();
+  }
+
+  /** Changes made while nobody looks apply at once. */
+  private get animated() {
+    return !this.reduceMotion && !this.asleep;
+  }
+
+  private stop() {
+    this.gestures.cancel();
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.frame = null;
+  }
+
+  /** Waking draws a frame before it returns. */
+  setAsleep(asleep: boolean) {
+    if (asleep === this.asleep) return;
+    this.asleep = asleep;
+    if (asleep) {
+      this.stop();
+      this.spin = null;
+      this.scene.releaseBuffers();
+    } else {
+      this.resize(this.size.width, this.size.height);
+    }
   }
 
   setPaused(paused: boolean) {
     this.paused = paused;
     if (paused) {
-      this.gestures.cancel();
-      if (this.frame !== null) cancelAnimationFrame(this.frame);
-      this.frame = null;
+      this.stop();
     } else {
       this.requestFrame();
     }
   }
 
   requestFrame() {
-    if (this.frame !== null || this.paused) return;
+    if (this.frame !== null || this.paused || this.asleep) return;
     this.lastTime = 0;
     this.frame = requestAnimationFrame(this.draw);
   }

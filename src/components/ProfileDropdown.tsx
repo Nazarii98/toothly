@@ -11,7 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { isOwnProfile, type Profile } from "../store/profileStore";
-import { useAppTheme } from "../theme";
+import { useAppTheme, rounded } from "../theme";
 import type { ChartTopBarProps } from "./ChartTopBar.types";
 
 type Props = Pick<
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
   button: {
     flexShrink: 1,
     height: 44,
-    borderRadius: 22,
+    ...rounded(22),
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     alignItems: "center",
@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
   menu: {
     position: "absolute",
     width: 260,
-    borderRadius: 18,
+    ...rounded(18),
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     elevation: 8,

@@ -12,6 +12,8 @@ export interface ChartState {
   selected?: string | null;
   reduceMotion?: boolean;
   paused?: boolean;
+  /** Behind the 2D chart: nothing is drawn and the picture's memory is freed. */
+  asleep?: boolean;
   /** Moves the camera; not a state, so it is applied once. */
   preset?: PresetName;
 }
@@ -19,6 +21,8 @@ export interface ChartState {
 /** What the page tells the app. */
 export type ChartMessage =
   | { type: "ready" }
+  /** The picture is there again after `asleep`. */
+  | { type: "awake" }
   | { type: "error"; message: string }
   /** A tooth was touched, or with null anything else. */
   | { type: "select"; tooth: string | null }

@@ -1,25 +1,51 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
-  type TextInputProps,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { useTranslation } from "react-i18next";
-import { cardSurface, useAppTheme } from "../theme";
+import { cardSurface, useAppTheme, rounded } from "../theme";
 import { formatLongDate } from "../utils/recordForm";
 
-/** Scrollable form body with a pinned Save button. */
+/**
+ * On iOS the library that shows the sheet takes its header for lower than it is
+ * (54 instead of 70 on iOS 27), so the end of the form is cut by the difference.
+ */
+const KEYBOARD_GAP = Platform.OS === "ios" ? 28 : 12;
+
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    // Android reports only the end of the movement.
+    const when = Platform.OS === "ios" ? "Will" : "Did";
+    const subscriptions = [
+      Keyboard.addListener(`keyboard${when}Show`, () => setShown(true)),
+      Keyboard.addListener(`keyboard${when}Hide`, () => setShown(false)),
+    ];
+    return () => subscriptions.forEach((s) => s.remove());
+  }, []);
+  return shown;
+}
+
+/**
+ * Scrollable form body with a pinned Save button, which stays above the
+ * keyboard. Text fields belong at the end of the form: that is the part kept in
+ * view while typing.
+ */
 export function RecordFormLayout({
   children,
   notice,
@@ -37,17 +63,32 @@ export function RecordFormLayout({
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const keyboardShown = useKeyboardShown();
+  const scroll = useRef<ScrollView>(null);
+  const [height, setHeight] = useState(window.height);
 
-  return (
-    <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <KeyboardAwareScrollView
+  const showFocusedField = () => {
+    if (TextInput.State.currentlyFocusedInput()) scroll.current?.scrollToEnd();
+  };
+
+  // The place left above the keyboard is final only when it has stopped.
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", showFocusedField);
+    return () => shown.remove();
+  }, []);
+
+  const body = (
+    <>
+      <ScrollView
+        ref={scroll}
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        enableOnAndroid
-        extraScrollHeight={160}
-        extraHeight={160}
-        keyboardOpeningTime={0}
+        keyboardDismissMode="interactive"
+        onLayout={showFocusedField}
+        onContentSizeChange={showFocusedField}
+        onFocus={showFocusedField}
       >
         {notice ? (
           <View
@@ -65,12 +106,15 @@ export function RecordFormLayout({
           </View>
         ) : null}
         {children}
-      </KeyboardAwareScrollView>
+      </ScrollView>
       {canSave && (
         <View
           style={[
             styles.bottomBar,
-            { borderTopColor: colors.border, paddingBottom: insets.bottom + 8 },
+            {
+              borderTopColor: colors.border,
+              paddingBottom: keyboardShown ? KEYBOARD_GAP : insets.bottom + 8,
+            },
           ]}
         >
           {blockedReason ? (
@@ -113,6 +157,24 @@ export function RecordFormLayout({
           </Pressable>
         </View>
       )}
+    </>
+  );
+
+  return (
+    <View
+      style={[styles.root, { backgroundColor: colors.bg }]}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+    >
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior="padding"
+        // On Android some of the padding would stay after the keyboard is gone.
+        enabled={Platform.OS === "ios" || keyboardShown}
+        // The header and, on iOS, the gap above the sheet.
+        keyboardVerticalOffset={window.height - height}
+      >
+        {body}
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -214,25 +276,8 @@ export function PickerField({
   );
 }
 
-export function FormInput({ style, multiline, ...props }: TextInputProps) {
-  const { colors } = useAppTheme();
-  return (
-    <TextInput
-      accessibilityLabel={props.placeholder}
-      placeholderTextColor={colors.textTertiary}
-      multiline={multiline}
-      {...props}
-      style={[
-        styles.input,
-        multiline && styles.textArea,
-        { backgroundColor: colors.inputBg, color: colors.text },
-        style,
-      ]}
-    />
-  );
-}
-
-export function DateCard({
+/** First row of the card with the text fields. */
+export function DateRow({
   label,
   date,
   disabled = false,
@@ -260,63 +305,53 @@ export function DateCard({
   const text = formatLongDate(date, i18n.language, t);
 
   return (
-    <FormCard>
-      <View style={styles.cardRow}>
-        <View
-          style={[styles.cardRowIcon, { backgroundColor: colors.accentBg }]}
-        >
-          <Ionicons name="calendar-outline" size={18} color={colors.accent} />
-        </View>
-        <View style={styles.cardRowBody}>
-          <Text style={[styles.cardRowLabel, { color: colors.textTertiary }]}>
-            {label}
-          </Text>
-        </View>
-        {disabled ? (
-          <Text style={[styles.cardRowValue, { color: colors.text }]}>
-            {text}
-          </Text>
-        ) : Platform.OS === "ios" ? (
-          <DateTimePicker
-            value={date}
-            mode="date"
-            display="compact"
-            maximumDate={maximumDate}
-            onChange={handleChange}
-            locale={i18n.language}
-            accentColor={colors.accent}
-            textColor={colors.text}
-            themeVariant={colors.isDark ? "dark" : "light"}
-            style={styles.datePicker}
-          />
-        ) : (
-          <>
-            <Pressable
-              onPress={() => setOpen(true)}
-              style={styles.dateBtn}
-              accessibilityRole="button"
-              accessibilityLabel={`${t("record.changeDate")}: ${text}`}
-            >
-              <Text style={[styles.cardRowValue, { color: colors.text }]}>
-                {text}
-              </Text>
-            </Pressable>
-            {open && (
-              <DateTimePicker
-                value={date}
-                mode="date"
-                display="default"
-                maximumDate={maximumDate}
-                onChange={handleChange}
-              />
-            )}
-          </>
-        )}
-      </View>
-    </FormCard>
+    <View style={styles.dateRow}>
+      <Text style={[styles.dateLabel, { color: colors.text }]}>{label}</Text>
+      {disabled ? (
+        <Text style={[styles.cardRowValue, { color: colors.text }]}>
+          {text}
+        </Text>
+      ) : Platform.OS === "ios" ? (
+        <DateTimePicker
+          value={date}
+          mode="date"
+          display="compact"
+          maximumDate={maximumDate}
+          onChange={handleChange}
+          locale={i18n.language}
+          accentColor={colors.accent}
+          textColor={colors.text}
+          themeVariant={colors.isDark ? "dark" : "light"}
+          style={styles.datePicker}
+        />
+      ) : (
+        <>
+          <Pressable
+            onPress={() => setOpen(true)}
+            style={styles.dateBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("record.changeDate")}: ${text}`}
+          >
+            <Text style={[styles.cardRowValue, { color: colors.text }]}>
+              {text}
+            </Text>
+          </Pressable>
+          {open && (
+            <DateTimePicker
+              value={date}
+              mode="date"
+              display="default"
+              maximumDate={maximumDate}
+              onChange={handleChange}
+            />
+          )}
+        </>
+      )}
+    </View>
   );
 }
 
+/** For the header of a form: out of the way, so it is not pressed by accident. */
 export function DeleteButton({
   label,
   onPress,
@@ -328,13 +363,12 @@ export function DeleteButton({
   return (
     <Pressable
       accessibilityRole="button"
-      style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.7 }]}
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.6 }]}
       onPress={onPress}
     >
-      <Ionicons name="trash-outline" size={18} color={colors.destructive} />
-      <Text style={[styles.deleteBtnText, { color: colors.destructive }]}>
-        {label}
-      </Text>
+      <Ionicons name="trash-outline" size={21} color={colors.destructive} />
     </Pressable>
   );
 }
@@ -397,7 +431,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderRadius: 16,
+    ...rounded(16),
     padding: 14,
     marginBottom: 12,
   },
@@ -410,7 +444,7 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    borderRadius: 20,
+    ...rounded(20),
     padding: 16,
     marginBottom: 12,
   },
@@ -428,7 +462,7 @@ const styles = StyleSheet.create({
   cardRowIcon: {
     width: 36,
     height: 36,
-    borderRadius: 14,
+    ...rounded(14),
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -449,32 +483,35 @@ const styles = StyleSheet.create({
   pickerField: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 16,
-    paddingVertical: 14,
+    // Looks like a `TextField`.
+    ...rounded(16),
+    minHeight: 50,
+    paddingVertical: 12,
     paddingHorizontal: 14,
     gap: 12,
   },
   pickerText: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "600",
   },
 
-  input: {
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    marginBottom: 8,
+  dateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: 44,
+    marginTop: -4,
+    marginBottom: 12,
   },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
-
+  dateLabel: { flexShrink: 1, fontSize: 16 },
   datePicker: { alignSelf: "center" },
   dateBtn: { minHeight: 44, justifyContent: "center" },
 
   saveBtn: {
     paddingVertical: 16,
-    borderRadius: 18,
+    ...rounded(18),
     alignItems: "center",
   },
   saveBtnRaised: {
@@ -497,17 +534,10 @@ const styles = StyleSheet.create({
   },
 
   deleteBtn: {
-    flexDirection: "row",
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    marginTop: 16,
-    paddingVertical: 12,
-    minHeight: 44,
-  },
-  deleteBtnText: {
-    fontSize: 15,
-    fontWeight: "600",
   },
 
   placeholder: {
@@ -522,7 +552,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingVertical: 12,
     paddingHorizontal: 20,
-    borderRadius: 18,
+    ...rounded(18),
   },
   retryText: { fontSize: 15, fontWeight: "600" },
 });

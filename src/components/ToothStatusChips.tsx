@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../theme";
-import { hexToRgba, type StatusMaps, type ToothStatus } from "../types";
+import {
+  hexToRgba,
+  optionsWith,
+  type StatusMaps,
+  type ToothStatus,
+} from "../types";
 import { UNKNOWN_COLOR } from "../utils/colors";
 import { useReduceMotion } from "./ChartHistoryMotion";
 import { ChoiceChip } from "./ChoiceChip";
@@ -20,7 +24,6 @@ type Props = {
   label: string;
   maxFontScale: number;
   onSelect: (status: ToothStatus) => void;
-  onManage: () => void;
 };
 
 /** All statuses in one row, always in the same order, the current one filled. */
@@ -30,7 +33,6 @@ export function ToothStatusChips({
   label: rowLabel,
   maxFontScale,
   onSelect,
-  onManage,
 }: Props) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -41,14 +43,7 @@ export function ToothStatusChips({
   const offset = useRef(0);
   const placed = useRef(false);
 
-  // A deleted status is not offered any more, but the tooth may still have it.
-  const options =
-    selected && !maps.options.some(([id]) => id === selected)
-      ? [
-          [selected, maps.labels[selected] ?? t("statuses.deletedStatus")],
-          ...maps.options,
-        ]
-      : maps.options;
+  const options = optionsWith(maps, selected, t("statuses.deletedStatus"));
 
   /** Scrolls only as needed: chips that stay put are easier to hit again. */
   const reveal = useCallback(() => {
@@ -112,28 +107,6 @@ export function ToothStatusChips({
               />
             );
           })}
-          <Pressable
-            onPress={onManage}
-            accessibilityRole="button"
-            style={styles.manage}
-          >
-            {({ pressed }) => (
-              <View style={[styles.manageContent, pressed && styles.pressed]}>
-                <Ionicons
-                  name="settings-outline"
-                  size={15}
-                  color={colors.textSecondary}
-                />
-                <Text
-                  style={[styles.manageText, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={maxFontScale}
-                >
-                  {t("tooth.manageStatuses")}
-                </Text>
-              </View>
-            )}
-          </Pressable>
         </ScrollView>
         <Fade side="left" color={colors.card} />
         <Fade side="right" color={colors.card} />
@@ -166,15 +139,6 @@ const styles = StyleSheet.create({
   },
   chips: { flex: 1, alignSelf: "stretch" },
   content: { paddingHorizontal: SIDE, gap: 8 },
-  manage: { justifyContent: "center", minHeight: 44 },
-  manageContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 12,
-  },
-  manageText: { fontSize: 14, fontWeight: "500" },
-  pressed: { opacity: 0.6 },
   fade: { position: "absolute", top: 0, bottom: 0, width: SIDE },
   left: { left: 0 },
   right: { right: 0 },

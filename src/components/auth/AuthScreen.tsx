@@ -7,15 +7,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
-  type TextInputProps,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../../theme";
+import { useAppTheme, rounded } from "../../theme";
 import { LINKS, openLink } from "../../utils/links";
+import { TextField, type TextFieldProps } from "../TextField";
 
 type Props = {
   /** Shown instead of the app logo. */
@@ -126,38 +125,23 @@ export function AuthScreen({
   );
 }
 
-export function EmailField(props: TextInputProps) {
+export function EmailField(props: TextFieldProps) {
   const { t } = useTranslation();
-  const { colors } = useAppTheme();
   return (
-    <View
-      style={[
-        styles.inputWrap,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
-      <Ionicons
-        name="mail-outline"
-        size={20}
-        color={colors.textTertiary}
-        style={styles.inputIcon}
-      />
-      <TextInput
-        style={[styles.input, { color: colors.text }]}
-        placeholder={t("login.emailPlaceholder")}
-        accessibilityLabel={t("login.emailPlaceholder")}
-        placeholderTextColor={colors.textTertiary}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        // iOS saves the login together with the password only for "username".
-        textContentType="username"
-        returnKeyType="next"
-        submitBehavior="submit"
-        {...props}
-      />
-    </View>
+    <TextField
+      icon="mail-outline"
+      raised
+      placeholder={t("login.emailPlaceholder")}
+      keyboardType="email-address"
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="email"
+      // iOS saves the login together with the password only for "username".
+      textContentType="username"
+      returnKeyType="next"
+      submitBehavior="submit"
+      {...props}
+    />
   );
 }
 
@@ -210,19 +194,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "800", marginBottom: 6 },
   subtitle: { fontSize: 15 },
   form: { gap: 14 },
-  inputWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    height: 52,
-  },
-  inputIcon: { marginRight: 10 },
-  input: { flex: 1, height: "100%", fontSize: 16 },
   submit: {
     height: 52,
-    borderRadius: 14,
+    ...rounded(16),
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,

@@ -10,7 +10,6 @@ import React, {
 } from "react";
 import {
   AccessibilityInfo,
-  ActivityIndicator,
   AppState,
   Platform,
   StyleSheet,
@@ -41,6 +40,12 @@ const MAX_PIXEL_RATIO = Platform.OS === "ios" ? 3 : 2;
 const MAX_RESTARTS = 2;
 
 type Props = ComponentProps<typeof DentalChart> & {
+  /** While false the view stays loaded, but hidden and asleep. */
+  active: boolean;
+  /** Whether the model is on the screen; until then the caller shows 2D. */
+  onShownChange: (shown: boolean) => void;
+  /** The view has started without problems. */
+  onReady: () => void;
   /** Called when GL or the model cannot start, so the caller can show 2D. */
   onError?: () => void;
   /** Teeth changed on the day being viewed; an arrow points at each. */
@@ -80,6 +85,9 @@ function commonFolder(a: string, b: string) {
  * gestures and frames never wait for React. Only taps and state cross over.
  */
 export const DentalChart3D = memo(function DentalChart3D({
+  active,
+  onShownChange,
+  onReady,
   maxWidth,
   maxHeight,
   teethStatuses,
@@ -87,6 +95,8 @@ export const DentalChart3D = memo(function DentalChart3D({
   statusColors,
   selectedTooth,
   onSelectTooth,
+  preset,
+  onChangePreset,
   onError,
   markedTeeth = NO_TEETH,
   onInteractionChange,
@@ -97,8 +107,10 @@ export const DentalChart3D = memo(function DentalChart3D({
     ReturnType<typeof loadFiles>
   > | null>(null);
   const [ready, setReady] = useState(false);
+  /** The page has drawn since it was last activated. */
+  const [awake, setAwake] = useState(false);
+  const shown = active && ready && awake;
   const [restarts, setRestarts] = useState(0);
-  const [preset, setPreset] = useState<PresetName>("both");
   const [available, setAvailable] = useState(hasWebView);
   const [reduceMotion, setReduceMotion] = useState(false);
   const webView = useRef<WebViewType>(null);
@@ -144,11 +156,59 @@ export const DentalChart3D = memo(function DentalChart3D({
     );
   }, []);
 
-  useEffect(() => send({ teeth: looks }), [send, looks]);
-  useEffect(() => send({ colors: sceneColors }), [send, sceneColors]);
-  useEffect(() => send({ marked: markedTeeth }), [send, markedTeeth]);
-  useEffect(() => send({ reduceMotion }), [send, reduceMotion]);
-  useEffect(() => send({ selected: selectedTooth }), [send, selectedTooth]);
+  /** Everything the page draws. */
+  const state: ChartState = {
+    teeth: looks,
+    colors: sceneColors,
+    marked: markedTeeth,
+    selected: selectedTooth,
+    reduceMotion,
+    preset,
+  };
+  /** Where the page's camera is or is going. */
+  const pagePreset = useRef<PresetName | undefined>(undefined);
+  const latest = useRef(state);
+  latest.current = state;
+
+  // Asleep the page is not told of changes; it gets them all on waking.
+  useEffect(() => {
+    if (active) {
+      pagePreset.current = latest.current.preset;
+      send({ ...latest.current, asleep: false });
+    } else {
+      setAwake(false);
+      send({ asleep: true });
+    }
+  }, [active, send]);
+  const sendChange = useCallback(
+    (change: ChartState) => {
+      if (active) send(change);
+    },
+    [active, send],
+  );
+  useEffect(() => sendChange({ teeth: looks }), [sendChange, looks]);
+  useEffect(
+    () => sendChange({ colors: sceneColors }),
+    [sendChange, sceneColors],
+  );
+  useEffect(
+    () => sendChange({ marked: markedTeeth }),
+    [sendChange, markedTeeth],
+  );
+  useEffect(() => sendChange({ reduceMotion }), [sendChange, reduceMotion]);
+  useEffect(
+    () => sendChange({ selected: selectedTooth }),
+    [sendChange, selectedTooth],
+  );
+
+  useEffect(() => {
+    if (preset === pagePreset.current) return;
+    if (active) pagePreset.current = preset;
+    sendChange({ preset });
+  }, [active, sendChange, preset]);
+
+  useEffect(() => onShownChange(shown), [onShownChange, shown]);
+  useEffect(() => () => onShownChange(false), [onShownChange]);
 
   /** The effects above ran before the page could listen. */
   const handleLoad = () => {
@@ -162,11 +222,8 @@ export const DentalChart3D = memo(function DentalChart3D({
     send({
       modelUrl: files.model,
       maxPixelRatio: MAX_PIXEL_RATIO,
-      teeth: looks,
-      colors: sceneColors,
-      marked: markedTeeth,
-      selected: selectedTooth,
-      reduceMotion,
+      ...state,
+      asleep: !active,
     });
   };
 
@@ -180,6 +237,10 @@ export const DentalChart3D = memo(function DentalChart3D({
     switch (message.type) {
       case "ready":
         setReady(true);
+        onReady();
+        break;
+      case "awake":
+        setAwake(true);
         break;
       case "error":
         fail(message.message);
@@ -191,17 +252,19 @@ export const DentalChart3D = memo(function DentalChart3D({
         onInteractionChange?.(message.active);
         break;
       case "preset":
-        setPreset(message.preset);
+        pagePreset.current = message.preset;
+        onChangePreset(message.preset);
         break;
     }
   };
 
   /** The system may end the page's process, e.g. in the background. */
   const restart = () => {
+    // Probably ended to free memory, so it is not started until needed.
+    if (!active) return fail("The page's process ended while hidden");
     loaded.current = false;
     setReady(false);
-    // A new page starts with this view.
-    setPreset("both");
+    setAwake(false);
     onInteractionChange?.(false);
     if (restarts < MAX_RESTARTS) setRestarts(restarts + 1);
     else fail("The page's process keeps ending");
@@ -268,10 +331,12 @@ export const DentalChart3D = memo(function DentalChart3D({
 
   const selectPreset = useCallback(
     (next: PresetName) => {
-      setPreset(next);
+      // Also when it is the current one: the model may have been turned.
+      pagePreset.current = next;
       send({ preset: next });
+      onChangePreset(next);
     },
-    [send],
+    [send, onChangePreset],
   );
 
   if (!available || !visible) return null;
@@ -280,9 +345,9 @@ export const DentalChart3D = memo(function DentalChart3D({
     require("react-native-webview") as typeof import("react-native-webview");
 
   return (
-    <View style={{ width, height }}>
+    <View style={{ width, height }} pointerEvents={shown ? "auto" : "none"}>
       <View
-        style={[StyleSheet.absoluteFill, !ready && styles.hidden]}
+        style={[StyleSheet.absoluteFill, !shown && styles.hidden]}
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
       >
@@ -317,22 +382,17 @@ export const DentalChart3D = memo(function DentalChart3D({
         )}
       </View>
 
-      {ready ? (
+      {shown && (
         <>
           {/* The patient's right side is on the left of the chart. */}
           <PresetButtons active={preset} onSelect={selectPreset} />
+          <AccessibleTeeth
+            labels={labels}
+            selectedTooth={selectedTooth}
+            onSelectTooth={onSelectTooth}
+          />
         </>
-      ) : (
-        <View style={styles.loading} pointerEvents="none">
-          <ActivityIndicator color={colors.accent} />
-        </View>
       )}
-
-      <AccessibleTeeth
-        labels={labels}
-        selectedTooth={selectedTooth}
-        onSelectTooth={onSelectTooth}
-      />
     </View>
   );
 });
@@ -343,10 +403,5 @@ const styles = StyleSheet.create({
   },
   hidden: {
     opacity: 0,
-  },
-  loading: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

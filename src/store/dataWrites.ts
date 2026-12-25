@@ -9,21 +9,13 @@
  * same time: then both versions end up in the array, reading keeps the later one, and
  * the next edit or deletion of that entry removes both.
  */
-import type {
-  AppData,
-  CustomCategory,
-  GlobalProcedure,
-  ToothEvent,
-  ToothId,
-} from "../types";
-import { countCustomUsage, type CustomKind } from "../types";
+import type { AppData, GlobalProcedure, ToothEvent, ToothId } from "../types";
 import {
   fromSnakeAppData,
   fromSnakeEvent,
   isLegacyTooth,
   newestFirst,
   toSnakeAppData,
-  toSnakeCustom,
   toSnakeEvent,
   toSnakeProcedure,
   toSnakeTooth,
@@ -205,48 +197,4 @@ export function procedureChange(
     (list, item) => newestFirst([...list, item]),
     update,
   );
-}
-
-const CUSTOM_LISTS: Record<CustomKind, ListKey> = {
-  status: "customStatuses",
-  toothCategory: "customToothCategories",
-  globalCategory: "customGlobalCategories",
-};
-
-function customChange(
-  kind: CustomKind,
-  id: string,
-  update: (
-    current: CustomCategory | undefined,
-    data: AppData,
-  ) => CustomCategory | null | undefined,
-): Change {
-  return listChange<CustomCategory>(
-    CUSTOM_LISTS[kind],
-    id,
-    toSnakeCustom,
-    (list, item, index) => [
-      ...list.slice(0, index),
-      item,
-      ...list.slice(index),
-    ],
-    update,
-  );
-}
-
-export function addCustomChange(
-  kind: CustomKind,
-  item: CustomCategory,
-): Change {
-  return customChange(kind, item.id, () => item);
-}
-
-/** Removes an unused item; one that is in use is archived so history keeps its label */
-export function deleteCustomChange(kind: CustomKind, id: string): Change {
-  return customChange(kind, id, (current, data) => {
-    if (!current) return undefined;
-    return countCustomUsage(data, kind, id) > 0
-      ? { ...current, archived: true }
-      : null;
-  });
 }

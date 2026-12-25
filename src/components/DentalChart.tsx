@@ -40,6 +40,7 @@ import { ToothDrawing, type ToothKind } from "./chart2d/ToothDrawing";
 import { ToothNumbers } from "./chart2d/ToothNumbers";
 import { useReduceMotion } from "./ChartHistoryMotion";
 import { NUMBER_SIZE } from "./chartNumbers";
+import type { PresetName } from "./dental3d/engine/pose";
 import { PresetButtons } from "./PresetButtons";
 import { ToothArrows } from "./ToothArrows";
 
@@ -60,6 +61,9 @@ type Props = {
   /** Teeth to point at with arrows: those changed on the viewed day. */
   markedTeeth?: ToothId[];
   selectedTooth: ToothId | null;
+  /** The part of the mouth in view, shared with the 3D chart. */
+  preset: PresetName;
+  onChangePreset: (preset: PresetName) => void;
   /** Reports the touched tooth, or null for the space between the teeth. */
   onSelectTooth: (toothId: ToothId | null) => void;
 };
@@ -248,11 +252,18 @@ export const DentalChart = memo(function DentalChart({
   markedTeeth,
   selectedTooth,
   onSelectTooth,
-}: Props) {
+  preset,
+  onChangePreset,
+  hidden = false,
+}: Props & {
+  /** Kept ready behind the 3D chart; the view then changes without moving. */
+  hidden?: boolean;
+}) {
   const still = useReduceMotion();
   const labels = useToothLabels(teethStatuses, statusLabels, markedTeeth);
   const [pressedTooth, setPressedTooth] = useState<ToothId | null>(null);
-  const [view, setView] = useState<ChartView>("both");
+  // The flat chart has no front view.
+  const view: ChartView = preset === "front" ? "both" : preset;
 
   const width = Math.floor(maxWidth);
   const height = Math.floor(maxHeight);
@@ -288,14 +299,7 @@ export const DentalChart = memo(function DentalChart({
     motion.edges.setValue(0);
   };
 
-  const changeView = (next: ChartView) => {
-    if (next === view) return;
-    setView(next);
-    const to = getMotion(placeChart(next, width, height), unit, next);
-    if (still) {
-      jump(to);
-      return;
-    }
+  const moveTo = (to: ReturnType<typeof getMotion>) => {
     // Every value goes on from where it is, also in the middle of a move.
     // Then both jaws may be faint already, and the next one comes at once.
     const resting = running.current === null;
@@ -318,20 +322,21 @@ export const DentalChart = memo(function DentalChart({
     });
   };
 
-  // Another space, e.g. after the device was turned.
+  const last = useRef({ width, height, view, hidden });
   useLayoutEffect(() => {
-    jump(getMotion(place, unit, view));
-  }, [width, height]);
+    const before = last.current;
+    last.current = { width, height, view, hidden };
+    // Another space, e.g. after the device was turned.
+    const resized = width !== before.width || height !== before.height;
+    // Not on mounting: an animation started before the space is known can end
+    // after the chart was placed and leave it with no size.
+    if (!resized && view === before.view && hidden === before.hidden) return;
+    const to = getMotion(place, unit, view);
+    if (still || resized || hidden || before.hidden) jump(to);
+    else moveTo(to);
+  }, [width, height, view, hidden]);
 
   useEffect(() => () => running.current?.stop(), []);
-
-  // The arrows of another day must not point at teeth that are out of view.
-  useEffect(() => {
-    if (view !== "both" && markedTeeth?.some((id) => jawOf(id) !== view)) {
-      changeView("both");
-    }
-    // Only a new day matters: the jaw may be chosen again afterwards.
-  }, [markedTeeth]);
 
   if (width <= 0 || height <= 0) return null;
 
@@ -366,11 +371,7 @@ export const DentalChart = memo(function DentalChart({
         accessible={false}
       />
 
-      <PresetButtons
-        flat
-        active={view}
-        onSelect={(preset) => preset !== "front" && changeView(preset)}
-      />
+      <PresetButtons flat active={view} onSelect={onChangePreset} />
     </View>
   );
 });

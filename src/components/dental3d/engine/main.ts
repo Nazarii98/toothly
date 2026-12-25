@@ -16,6 +16,18 @@ const send = (message: ChartMessage) =>
 const fail = (error: unknown) =>
   send({ type: "error", message: String(error) });
 
+/** Calls back once the browser has put the drawn frame on the screen, or soon
+ * anyway: a hidden page may get no animation frames. */
+function afterPaint(callback: () => void) {
+  let called = false;
+  const once = () => {
+    if (!called) callback();
+    called = true;
+  };
+  requestAnimationFrame(() => requestAnimationFrame(once));
+  setTimeout(once, 100);
+}
+
 let controller: ChartController | null = null;
 /** Received before the model was ready. */
 let pending: ChartState = {};
@@ -39,9 +51,15 @@ function apply(state: ChartState) {
   if (state.colors) controller.setColors(state.colors);
   if (state.teeth) controller.setTeeth(state.teeth);
   if (state.marked) controller.setMarked(state.marked);
+  // First, or a tooth in a jaw that comes with it would seem out of view.
+  if (state.preset) controller.show(state.preset);
   if (state.selected !== undefined) controller.setSelected(state.selected);
   if (state.paused !== undefined) controller.setPaused(state.paused);
-  if (state.preset) controller.show(state.preset);
+  // After the changes above, which must not be seen fading in.
+  if (state.asleep !== undefined) {
+    controller.setAsleep(state.asleep);
+    if (!state.asleep) afterPaint(() => send({ type: "awake" }));
+  }
 }
 
 /** fetch() refuses file URLs, XMLHttpRequest does not. */
@@ -82,9 +100,11 @@ async function start(modelUrl: string) {
   }
   if (pending.teeth) scene.setTeeth(pending.teeth, false);
   controller = next;
-  const { colors, teeth, ...rest } = pending;
+  const { colors, teeth, asleep, ...rest } = pending;
   apply(rest);
   listen(canvas, next);
+  // Only now: the first frame has prepared everything for the next ones.
+  apply({ asleep });
 }
 
 function listen(canvas: HTMLCanvasElement, target: ChartController) {

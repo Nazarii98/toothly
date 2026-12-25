@@ -6,7 +6,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { useAppTheme } from "../theme";
+import { useAppTheme, rounded } from "../theme";
 import { StatusDot } from "./StatusDot";
 
 type Props = {
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     marginVertical: 4,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 18,
+    ...rounded(18),
   },
   singleLine: { maxWidth: 230 },
   label: { flexShrink: 1, fontSize: 14, fontWeight: "500" },

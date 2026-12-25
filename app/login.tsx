@@ -73,7 +73,7 @@ export default function LoginScreen() {
       <PasswordInput
         ref={passwordRef}
         icon="lock-closed-outline"
-        containerStyle={[styles.password, { backgroundColor: colors.card }]}
+        raised
         placeholder={t("login.passwordPlaceholder")}
         value={password}
         onChangeText={setPassword}
@@ -103,7 +103,6 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  password: { height: 52, borderRadius: 14 },
   forgotBtn: { alignSelf: "flex-end", marginTop: -4, marginBottom: 4 },
   forgotText: { fontSize: 14, fontWeight: "500" },
 });

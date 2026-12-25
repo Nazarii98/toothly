@@ -15,9 +15,6 @@ import {
   buildGlobalCategoryMaps,
   buildStatusMaps,
   buildToothCategoryMaps,
-  GLOBAL_PROCEDURE_TYPES,
-  STATUS_LABELS,
-  TOOTH_CATEGORY_LABELS,
   type AppData,
   type StatusMaps,
 } from "../types";
@@ -56,20 +53,15 @@ export function useProfileData(): ProfileData {
 
   const customStatuses = data?.customStatuses;
   const statusMaps = useMemo(
-    () =>
-      buildStatusMaps(
-        customStatuses,
-        localize(STATUS_LABELS, (k) => t(`statusLabels.${k}`)),
-      ),
+    () => buildStatusMaps(customStatuses, (k) => t(`statusLabels.${k}`)),
     [customStatuses, t],
   );
 
   const customToothCategories = data?.customToothCategories;
   const toothCategoryMaps = useMemo(
     () =>
-      buildToothCategoryMaps(
-        customToothCategories,
-        localize(TOOTH_CATEGORY_LABELS, (k) => t(`categoryLabels.${k}`)),
+      buildToothCategoryMaps(customToothCategories, (k) =>
+        t(`categoryLabels.${k}`),
       ),
     [customToothCategories, t],
   );
@@ -77,9 +69,8 @@ export function useProfileData(): ProfileData {
   const customGlobalCategories = data?.customGlobalCategories;
   const globalCategoryMaps = useMemo(
     () =>
-      buildGlobalCategoryMaps(
-        customGlobalCategories,
-        localize(GLOBAL_PROCEDURE_TYPES, (k) => t(`globalProcedureTypes.${k}`)),
+      buildGlobalCategoryMaps(customGlobalCategories, (k) =>
+        t(`globalProcedureTypes.${k}`),
       ),
     [customGlobalCategories, t],
   );
@@ -98,11 +89,4 @@ export function useProfileData(): ProfileData {
     error,
     reload: reloadProfileData,
   };
-}
-
-function localize(
-  defaults: Record<string, string>,
-  label: (key: string) => string,
-): Record<string, string> {
-  return Object.fromEntries(Object.keys(defaults).map((k) => [k, label(k)]));
 }

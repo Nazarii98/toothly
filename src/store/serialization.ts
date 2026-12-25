@@ -64,7 +64,7 @@ export function toSnakeProcedure(p: GlobalProcedure): RawDoc {
 }
 
 /** Custom statuses and both kinds of custom categories share one shape */
-export function toSnakeCustom(c: CustomCategory): RawDoc {
+function toSnakeCustom(c: CustomCategory): RawDoc {
   return stripUndefined({
     id: c.id,
     label: c.label,

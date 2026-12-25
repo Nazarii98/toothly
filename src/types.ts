@@ -45,16 +45,16 @@ export interface CustomStatus {
   id: string;
   label: string;
   color: string; // hex, e.g. "#E91E63"
-  /** Deleted while still in use: keeps its label in history, no longer offered in pickers */
+  /** From the time when the user could delete it; kept as stored. */
   archived?: boolean;
 }
 
-/** Custom item for tooth-record categories or global-procedure categories */
+/** The user's own type of a visit or a procedure; can no longer be added. */
 export interface CustomCategory {
   id: string;
   label: string;
   color: string; // hex
-  /** Deleted while still in use: keeps its label in history, no longer offered in pickers */
+  /** From the time when the user could delete it; kept as stored. */
   archived?: boolean;
 }
 
@@ -94,26 +94,6 @@ export function getCurrentStatus(
   return status === HEALTHY_STATUS ? undefined : status;
 }
 
-export type CustomKind = "status" | "toothCategory" | "globalCategory";
-
-/** How many events/procedures reference a custom status or category */
-export function countCustomUsage(
-  data: AppData,
-  kind: CustomKind,
-  id: string,
-): number {
-  if (kind === "globalCategory") {
-    return data.globalProcedures.filter((p) => p.type === id).length;
-  }
-  let count = 0;
-  for (const record of Object.values(data.teeth)) {
-    for (const e of record.events) {
-      if ((kind === "status" ? e.statusAfter : e.category) === id) count++;
-    }
-  }
-  return count;
-}
-
 /** Format for exported profile (backup/restore) */
 export interface ExportedProfile {
   version: number;
@@ -131,177 +111,132 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** Names and colours of one list of types: states, visits or procedures. */
 export interface StatusMaps {
+  /** Of every type a record may have, also one that is no longer offered. */
   labels: Record<string, string>;
-  colors: Record<string, string>;
   borderColors: Record<string, string>;
+  /** What can be chosen for a new record, as [id, label]. */
   options: [string, string][];
 }
 
-/** Picker options: archived custom items keep their label but are not offered */
-function activeOptions(
-  labels: Record<string, string>,
-  custom: { id: string; archived?: boolean }[],
+/**
+ * The lists are the same for everyone. Users could add types of their own
+ * before (`custom`): older records keep their names and colours.
+ */
+function buildMaps(
+  offered: readonly string[],
+  retired: readonly string[],
+  custom: CustomCategory[],
+  label: (id: string) => string,
+  colors: Record<string, string> = {},
+): StatusMaps {
+  const options = offered.map((id): [string, string] => [id, label(id)]);
+  const labels = Object.fromEntries([
+    ...options,
+    ...retired.map((id) => [id, label(id)]),
+  ]);
+  const borderColors = { ...colors };
+  for (const c of custom) {
+    labels[c.id] = c.label;
+    // One that has become built-in since looks like the built-in one.
+    const same = options.find(([, name]) => isSameLabel(name, c.label));
+    borderColors[c.id] = (same && colors[same[0]]) ?? c.color;
+  }
+  return { labels, borderColors, options };
+}
+
+const isSameLabel = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The choices for a record that already has a type: that one stays among them
+ * even when it is no longer offered.
+ */
+export function optionsWith(
+  maps: StatusMaps,
+  stored: string | undefined,
+  unknownLabel: string,
 ): [string, string][] {
-  const archived = new Set(custom.filter((c) => c.archived).map((c) => c.id));
-  return Object.entries(labels).filter(([id]) => !archived.has(id));
-}
-
-/** Tooth status maps */
-export function buildStatusMaps(
-  customStatuses: CustomStatus[] = [],
-  localizedLabels?: Record<string, string>,
-): StatusMaps {
-  const labels = { ...STATUS_LABELS, ...localizedLabels };
-  const colors = { ...STATUS_COLORS };
-  const borderColors = { ...STATUS_BORDER_COLORS };
-  for (const cs of customStatuses) {
-    labels[cs.id] = cs.label;
-    colors[cs.id] = hexToRgba(cs.color, 0.4);
-    borderColors[cs.id] = cs.color;
+  if (!stored || maps.options.some(([id]) => id === stored)) {
+    return maps.options;
   }
-  return {
-    labels,
-    colors,
-    borderColors,
-    options: activeOptions(labels, customStatuses).filter(
-      ([id]) => id !== HEALTHY_STATUS,
-    ),
-  };
+  const label = maps.labels[stored] ?? unknownLabel;
+  const own: [string, string] = [stored, label];
+  // Takes the place of a built-in one with the same name.
+  return maps.options.some(([, name]) => isSameLabel(name, label))
+    ? maps.options.map((o) => (isSameLabel(o[1], label) ? own : o))
+    : [own, ...maps.options];
 }
 
-/** Tooth record category maps (for ToothEvent.category) */
-export function buildToothCategoryMaps(
-  custom: CustomCategory[] = [],
-  localizedLabels?: Record<string, string>,
-): StatusMaps {
-  const labels = { ...TOOTH_CATEGORY_LABELS, ...localizedLabels };
-  const colors = { ...TOOTH_CATEGORY_COLORS };
-  const borderColors = { ...TOOTH_CATEGORY_BORDER_COLORS };
-  for (const c of custom) {
-    labels[c.id] = c.label;
-    colors[c.id] = hexToRgba(c.color, 0.4);
-    borderColors[c.id] = c.color;
-  }
-  return {
-    labels,
-    colors,
-    borderColors,
-    options: activeOptions(labels, custom),
-  };
-}
+type Label = (id: string) => string;
 
-/** Global procedure category maps (for GlobalProcedure.type) */
-export function buildGlobalCategoryMaps(
-  custom: CustomCategory[] = [],
-  localizedLabels?: Record<string, string>,
-): StatusMaps {
-  const labels = { ...GLOBAL_PROCEDURE_TYPES, ...localizedLabels };
-  const colors = { ...GLOBAL_CATEGORY_COLORS };
-  const borderColors = { ...GLOBAL_CATEGORY_BORDER_COLORS };
-  for (const c of custom) {
-    labels[c.id] = c.label;
-    colors[c.id] = hexToRgba(c.color, 0.4);
-    borderColors[c.id] = c.color;
-  }
-  return {
-    labels,
-    colors,
-    borderColors,
-    options: activeOptions(labels, custom),
-  };
-}
-
-// ── Tooth statuses ──────────────────────────────────────────────────────────
-
-export const STATUS_LABELS: Record<string, string> = {
-  healthy: "Здоровий",
-  treatment: "Лікування",
-  cavity: "Карієс",
-  filled: "Пломба",
-  extracted: "Видалений",
-  crown: "Коронка",
-  other: "Інше",
-};
+/** States of a tooth (ToothEvent.statusAfter), from a problem to its solution. */
+const STATUSES = [
+  "pain",
+  "cavity",
+  "chipped",
+  "treatment",
+  "filled",
+  "crown",
+  "implant",
+  "extracted",
+  "other",
+];
 
 const STATUS_COLORS: Record<string, string> = {
-  healthy: "rgba(255, 253, 248, 0.4)",
-  treatment: "rgba(229, 57, 53, 0.4)",
-  cavity: "rgba(93, 46, 12, 0.45)",
-  filled: "rgba(33, 150, 243, 0.4)",
-  extracted: "rgba(158, 158, 158, 0.35)",
-  crown: "rgba(200, 160, 0, 0.4)",
-  other: "rgba(96, 125, 139, 0.35)",
-};
-
-const STATUS_BORDER_COLORS: Record<string, string> = {
   // White, like a tooth without a state on the chart.
   healthy: "#fffdf8",
-  treatment: "#E53935",
+  pain: "#FF7A00",
   cavity: "#5D2E0C",
+  chipped: "#D85A9E",
+  treatment: "#E53935",
   filled: "#2196F3",
-  extracted: "#9E9E9E",
   crown: "#C8A000",
+  implant: "#3E9B4F",
+  extracted: "#9E9E9E",
   other: "#607D8B",
 };
 
-// ── Tooth record categories (ToothEvent.category) ────────────────────────────
+export const buildStatusMaps = (custom: CustomStatus[] = [], label: Label) =>
+  buildMaps(STATUSES, [HEALTHY_STATUS], custom, label, STATUS_COLORS);
 
-export const TOOTH_CATEGORY_LABELS: Record<string, string> = {
-  checkup: "Огляд",
-  treatment: "Лікування",
-  filling: "Пломбування",
-  extraction: "Видалення",
-  xray: "Знімок",
-  cleaning: "Чистка",
-  other: "Інше",
-};
+/**
+ * Visits that leave the state of the tooth as it was (ToothEvent.category). The
+ * retired ones repeat a state ("Filling" and "Filled") or are never about a
+ * single tooth ("Cleaning").
+ */
+export const buildToothCategoryMaps = (
+  custom: CustomCategory[] = [],
+  label: Label,
+) =>
+  buildMaps(
+    ["checkup", "xray", "rootCanal", "other"],
+    ["cleaning", "treatment", "filling", "extraction"],
+    custom,
+    label,
+  );
 
-const TOOTH_CATEGORY_COLORS: Record<string, string> = {
-  checkup: "rgba(33, 150, 243, 0.4)",
-  treatment: "rgba(255, 152, 0, 0.45)",
-  filling: "rgba(156, 39, 176, 0.4)",
-  extraction: "rgba(244, 67, 54, 0.4)",
-  xray: "rgba(96, 125, 139, 0.4)",
-  cleaning: "rgba(76, 175, 80, 0.4)",
-  other: "rgba(158, 158, 158, 0.3)",
-};
-
-const TOOTH_CATEGORY_BORDER_COLORS: Record<string, string> = {
-  checkup: "#2196F3",
-  treatment: "#FF9800",
-  filling: "#9C27B0",
-  extraction: "#F44336",
-  xray: "#607D8B",
-  cleaning: "#4CAF50",
-  other: "#9E9E9E",
-};
-
-// ── Global procedure categories (GlobalProcedure.type) ────────────────────────
-
-export const GLOBAL_PROCEDURE_TYPES: Record<string, string> = {
-  cleaning: "Чистка",
-  whitening: "Відбілювання",
-  fluoride: "Фторування",
-  checkup: "Огляд",
-  other: "Інше",
-};
-
-const GLOBAL_CATEGORY_COLORS: Record<string, string> = {
-  cleaning: "rgba(76, 175, 80, 0.4)",
-  whitening: "rgba(255, 193, 7, 0.4)",
-  fluoride: "rgba(0, 188, 212, 0.4)",
-  checkup: "rgba(33, 150, 243, 0.4)",
-  other: "rgba(158, 158, 158, 0.3)",
-};
-
-const GLOBAL_CATEGORY_BORDER_COLORS: Record<string, string> = {
-  cleaning: "#4CAF50",
-  whitening: "#FFC107",
-  fluoride: "#00BCD4",
-  checkup: "#2196F3",
-  other: "#9E9E9E",
-};
+/** Procedures for the whole mouth (GlobalProcedure.type). */
+export const buildGlobalCategoryMaps = (
+  custom: CustomCategory[] = [],
+  label: Label,
+) =>
+  buildMaps(
+    [
+      "checkup",
+      "cleaning",
+      "xray",
+      "gums",
+      "braces",
+      "whitening",
+      "fluoride",
+      "other",
+    ],
+    [],
+    custom,
+    label,
+  );
 
 // Усі 32 зуби за FDI
 export const ALL_TOOTH_IDS: ToothId[] = (() => {

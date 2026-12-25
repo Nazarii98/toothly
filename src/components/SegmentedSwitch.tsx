@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useAppTheme } from "../theme";
+import { useAppTheme, rounded } from "../theme";
 import type { SegmentedSwitchProps } from "./SegmentedSwitch.types";
 
 /** Android and web version; iOS uses a SwiftUI glass picker (.ios.tsx). */
@@ -57,7 +57,7 @@ export function SegmentedSwitch({
 const styles = StyleSheet.create({
   switch: {
     height: 44,
-    borderRadius: 22,
+    ...rounded(22),
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     alignItems: "center",
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     height: "100%",
-    borderRadius: 18,
+    ...rounded(18),
     alignItems: "center",
     justifyContent: "center",
   },

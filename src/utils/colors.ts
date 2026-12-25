@@ -3,9 +3,6 @@ import type { ColorTokens } from "../theme";
 /** Shown for a status or category whose colour is not known. */
 export const UNKNOWN_COLOR = "#999999";
 
-/** Tint of the "editor" badge; too light for text. */
-export const EDITOR_COLOR = "#FF9800";
-
 /** Lowest contrast at which a small shape is still easy to see. */
 const MIN_SHAPE_CONTRAST = 3;
 

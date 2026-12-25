@@ -10,7 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { useAppTheme } from "../../src/theme";
+import { useAppTheme, rounded } from "../../src/theme";
 import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
 import { TabHeader, useTabHeaderHeight } from "../../src/components/TabHeader";
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingVertical: 11,
     paddingHorizontal: 20,
-    borderRadius: 16,
+    ...rounded(16),
   },
   retry: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
   action: { fontSize: 15, fontWeight: "600" },

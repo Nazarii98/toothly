@@ -13,9 +13,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useStableHeaderHeight } from "../../src/hooks/useStableHeaderHeight";
 import { useHistoryRecords } from "../../src/hooks/useHistoryRecords";
-import { cardSurface, useAppTheme } from "../../src/theme";
+import { cardSurface, useAppTheme, rounded } from "../../src/theme";
 import { useAuth } from "../../src/AuthProvider";
-import { RecordRow } from "../../src/components/history/RecordRow";
+import { TimelineRow } from "../../src/components/history/TimelineRow";
 import { StatusDot } from "../../src/components/StatusDot";
 import { StatusPickerModal } from "../../src/components/StatusPickerModal";
 import { setToothStatus } from "../../src/store/teethStore";
@@ -182,21 +182,24 @@ export default function ToothDetailScreen() {
                   >
                     {t("tooth.history")}
                   </Text>
-                  {records.map((item) => (
-                    <RecordRow
-                      key={item.key}
-                      {...describe(item)}
-                      item={item}
-                      date={formatDay(
-                        item.dayKey,
-                        i18n.language,
-                        months,
-                        "medium",
-                      )}
-                      showPlace={false}
-                      onPress={openItem}
-                    />
-                  ))}
+                  <View style={[styles.timeline, cardSurface(colors)]}>
+                    {records.map((item, i) => (
+                      <TimelineRow
+                        key={item.key}
+                        {...describe(item)}
+                        item={item}
+                        date={formatDay(
+                          item.dayKey,
+                          i18n.language,
+                          months,
+                          "medium",
+                        )}
+                        isFirst={i === 0}
+                        isLast={i === records.length - 1}
+                        onPress={openItem}
+                      />
+                    ))}
+                  </View>
                 </>
               ) : (
                 <View style={[styles.emptyState, cardSurface(colors)]}>
@@ -256,11 +259,6 @@ export default function ToothDetailScreen() {
         selected={currentStatus}
         maps={statusMaps}
         onSelect={handleStatusChange}
-        onManage={() => {
-          router.push("/statuses");
-          setPickerVisible(false);
-        }}
-        manageLabel={t("tooth.manageStatuses")}
       />
 
       {/* The empty state has its own button. */}
@@ -298,7 +296,7 @@ const styles = StyleSheet.create({
     height: 52,
     paddingLeft: 14,
     paddingRight: 20,
-    borderRadius: 26,
+    ...rounded(26),
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -321,6 +319,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
   },
+  timeline: { ...rounded(20), paddingVertical: 4 },
   toothName: {
     fontSize: 14,
     marginBottom: 12,
@@ -332,7 +331,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statusCard: {
-    borderRadius: 20,
+    ...rounded(20),
     padding: 16,
     marginBottom: 20,
   },
@@ -347,7 +346,7 @@ const styles = StyleSheet.create({
   statusTrigger: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 18,
+    ...rounded(18),
     paddingVertical: 14,
     paddingHorizontal: 16,
     gap: 12,
@@ -358,7 +357,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   emptyState: {
-    borderRadius: 20,
+    ...rounded(20),
     paddingVertical: 28,
     paddingHorizontal: 20,
     alignItems: "center",
@@ -381,7 +380,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 11,
     paddingHorizontal: 20,
-    borderRadius: 16,
+    ...rounded(16),
   },
   emptyCtaText: {
     fontSize: 15,

@@ -10,7 +10,6 @@ type Props = {
   onChange: (value: string) => void;
   maps: StatusMaps;
   disabled?: boolean;
-  onManage: () => void;
 };
 
 /** Type of a whole-mouth procedure: a card with its picker. */
@@ -20,7 +19,6 @@ export function CategoryField({
   onChange,
   maps,
   disabled,
-  onManage,
 }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -43,11 +41,6 @@ export function CategoryField({
           onChange(v);
           setOpen(false);
         }}
-        onManage={() => {
-          setOpen(false);
-          onManage();
-        }}
-        manageLabel={t("common.manageTypes")}
         showColors={false}
       />
     </FormCard>

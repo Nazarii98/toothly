@@ -1,57 +1,15 @@
 import React, { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../AuthProvider";
 import { useAppTheme } from "../../theme";
 import { useBusy } from "../../hooks/useBusy";
 import { authErrorMessage, isWrongPasswordError } from "../../utils/authErrors";
 import { PasswordInput } from "../PasswordInput";
-import { SettingsModal } from "./SettingsModal";
+import { Sheet } from "../Sheet";
+import { SheetButton } from "../SheetButton";
 
 type Props = { visible: boolean; onClose: () => void };
-
-function SubmitButton({
-  label,
-  busyLabel,
-  busy,
-  destructive,
-  onPress,
-}: {
-  label: string;
-  busyLabel: string;
-  busy: boolean;
-  destructive?: boolean;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <Pressable
-      style={[
-        styles.submit,
-        {
-          backgroundColor: destructive ? colors.destructive : colors.accent,
-          opacity: busy ? 0.7 : 1,
-        },
-      ]}
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy, busy }}
-    >
-      {busy && <ActivityIndicator size="small" color={colors.onAccent} />}
-      <Text style={[styles.submitText, { color: colors.onAccent }]}>
-        {busy ? busyLabel : label}
-      </Text>
-    </Pressable>
-  );
-}
 
 export function ChangePasswordModal({ visible, onClose }: Props) {
   const { t } = useTranslation();
@@ -93,10 +51,9 @@ export function ChangePasswordModal({ visible, onClose }: Props) {
     });
 
   return (
-    <SettingsModal
+    <Sheet
       visible={visible}
       title={t("settings.changePassword")}
-      closeLabel="cancel"
       locked={busy}
       onClose={close}
     >
@@ -119,14 +76,14 @@ export function ChangePasswordModal({ visible, onClose }: Props) {
           onChangeText={setConfirm}
           returnKeyType="done"
         />
-        <SubmitButton
+        <SheetButton
           label={t("settings.changePassword")}
           busyLabel={t("settings.changing")}
           busy={busy}
           onPress={submit}
         />
       </View>
-    </SettingsModal>
+    </Sheet>
   );
 }
 
@@ -161,11 +118,10 @@ export function DeleteAccountModal({ visible, onClose }: Props) {
     });
 
   return (
-    <SettingsModal
+    <Sheet
       visible={visible}
       title={t("settings.deleteAccount")}
       destructive
-      closeLabel="cancel"
       locked={busy}
       onClose={close}
     >
@@ -179,7 +135,7 @@ export function DeleteAccountModal({ visible, onClose }: Props) {
           onChangeText={setPassword}
           returnKeyType="done"
         />
-        <SubmitButton
+        <SheetButton
           label={t("settings.deleteForever")}
           busyLabel={t("settings.deleting")}
           busy={busy}
@@ -187,20 +143,11 @@ export function DeleteAccountModal({ visible, onClose }: Props) {
           onPress={submit}
         />
       </View>
-    </SettingsModal>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 20, gap: 14 },
-  warning: { fontSize: 15, lineHeight: 21 },
-  submit: {
-    height: 48,
-    borderRadius: 12,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  submitText: { fontSize: 16, fontWeight: "700" },
+  content: { paddingHorizontal: 20, paddingTop: 4, gap: 12 },
+  warning: { fontSize: 15, lineHeight: 21, marginHorizontal: 4 },
 });

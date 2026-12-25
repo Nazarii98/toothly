@@ -1,22 +1,21 @@
 import React, { useState } from "react";
 import { Alert } from "react-native";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
 import {
-  DateCard,
+  DateRow,
   DeleteButton,
   FormCard,
-  FormInput,
   RecordFormLayout,
   RecordPlaceholder,
-  TargetCard,
 } from "../src/components/RecordForm";
 import {
   isSameType,
   pickOfferedType,
   RecordTypeField,
 } from "../src/components/RecordTypeField";
+import { TextField } from "../src/components/TextField";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
 import { deleteToothEvent, updateToothEvent } from "../src/store/teethStore";
@@ -25,6 +24,7 @@ import {
   firstParam,
   isSameDay,
   parseDate,
+  toothTitle,
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
@@ -78,7 +78,6 @@ function EditRecordForm({
   deleted: boolean;
 }) {
   const { t } = useTranslation();
-  const router = useRouter();
   const { user } = useAuth();
   const { data, role, canEdit, statusMaps, toothCategoryMaps } =
     useProfileData();
@@ -91,7 +90,7 @@ function EditRecordForm({
   const [chosenType, setType] = useState(initialType);
   const [date, setDate] = useState(initialDate);
 
-  // The record's own type stays valid even when archived and no longer offered.
+  // The record's own type stays valid even when no longer offered.
   const type = pickOfferedType(
     chosenType,
     initialType,
@@ -164,15 +163,18 @@ function EditRecordForm({
     <>
       <Stack.Screen
         options={{
-          title: readOnly ? t("record.viewTitle") : t("record.editTitle"),
+          title: toothTitle(toothId, t),
+          headerRight: canDelete
+            ? () => (
+                <DeleteButton
+                  label={t("record.deleteRecord")}
+                  onPress={handleDelete}
+                />
+              )
+            : undefined,
         }}
       />
       <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
-        <TargetCard
-          label={t("common.tooth")}
-          value={`${toothId} · ${t(`toothNames.${toothId[1]}`, { defaultValue: "" })}`}
-        />
-
         <RecordTypeField
           value={type}
           stored={initialType}
@@ -185,18 +187,16 @@ function EditRecordForm({
           date={date}
           detail={detail}
           disabled={!canSave}
-          onManage={() => router.push("/statuses")}
         />
 
-        <DateCard
-          label={t("record.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={!canSave}
-        />
-
-        <FormCard title={t("common.details")}>
-          <FormInput
+        <FormCard>
+          <DateRow
+            label={t("record.dateLabel")}
+            date={date}
+            onChange={setDate}
+            disabled={!canSave}
+          />
+          <TextField
             placeholder={t("record.notesPlaceholder")}
             value={notes}
             onChangeText={setNotes}
@@ -204,13 +204,6 @@ function EditRecordForm({
             multiline
           />
         </FormCard>
-
-        {canDelete && (
-          <DeleteButton
-            label={t("record.deleteRecord")}
-            onPress={handleDelete}
-          />
-        )}
       </RecordFormLayout>
     </>
   );

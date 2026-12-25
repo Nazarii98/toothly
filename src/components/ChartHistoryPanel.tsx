@@ -15,7 +15,7 @@ import {
   type ChartHistory,
   type DayChange,
 } from "../chartHistory";
-import { cardSurface, useAppTheme } from "../theme";
+import { cardSurface, useAppTheme, rounded } from "../theme";
 import { hexToRgba } from "../types";
 import { outlineColor, UNKNOWN_COLOR } from "../utils/colors";
 import { formatLongDate } from "../utils/recordForm";
@@ -294,7 +294,7 @@ function DayChanges({
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
-  card: { marginHorizontal: 16, borderRadius: 20 },
+  card: { marginHorizontal: 16, ...rounded(20) },
   entry: {
     minHeight: 64,
     paddingHorizontal: 14,
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   icon: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    ...rounded(12),
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,6 +1,4 @@
 import React, { lazy, Suspense } from "react";
-import { ActivityIndicator } from "react-native";
-import { useAppTheme } from "../theme";
 
 // Loaded on first use, so that the 2D chart does not pay for the 3D view.
 const DentalChart3D = lazy(() =>
@@ -13,12 +11,9 @@ type Props = React.ComponentProps<typeof DentalChart3D> & {
 };
 
 export function LazyDentalChart3D(props: Props) {
-  const { colors } = useAppTheme();
   return (
     <ErrorBoundary onError={props.onError}>
-      <Suspense
-        fallback={<ActivityIndicator size="large" color={colors.accent} />}
-      >
+      <Suspense fallback={null}>
         <DentalChart3D {...props} />
       </Suspense>
     </ErrorBoundary>

@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { cardSurface, useAppTheme } from "../theme";
+import { cardSurface, useAppTheme, rounded } from "../theme";
 
 const HEIGHT = 40;
 const MARGIN = 8;
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginHorizontal: 16,
     marginVertical: MARGIN,
-    borderRadius: 20,
+    ...rounded(20),
     paddingHorizontal: 14,
     gap: 8,
   },

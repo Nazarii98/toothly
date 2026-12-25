@@ -1,13 +1,12 @@
 import React, { useState } from "react";
-import { Alert } from "react-native";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Alert, StyleSheet } from "react-native";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../src/AuthProvider";
 import { CategoryField } from "../src/components/CategoryField";
 import {
-  DateCard,
+  DateRow,
   FormCard,
-  FormInput,
   RecordFormLayout,
   RecordPlaceholder,
   TargetCard,
@@ -17,6 +16,7 @@ import {
   RecordTypeField,
 } from "../src/components/RecordTypeField";
 import { ToothTargetPicker } from "../src/components/ToothTargetPicker";
+import { TextField } from "../src/components/TextField";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
 import { addGlobalProcedure, addToothEvent } from "../src/store/teethStore";
@@ -26,6 +26,7 @@ import {
   firstParam,
   isSameDay,
   pickOffered,
+  toothTitle,
   toPastISO,
 } from "../src/utils/recordForm";
 import { saveInBackground } from "../src/utils/saveInBackground";
@@ -35,7 +36,6 @@ const DEFAULT_PROCEDURE = "checkup";
 
 export default function AddRecordModal() {
   const { t } = useTranslation();
-  const router = useRouter();
   const { user } = useAuth();
   const {
     data,
@@ -129,16 +129,11 @@ export default function AddRecordModal() {
 
   const { leave } = useUnsavedChangesGuard(isDirty, save);
 
-  const toothName = (id: ToothId) =>
-    t(`toothNames.${id[1]}`, { defaultValue: id[1] });
   const targetLabel =
     target === null
       ? t("record.oralCavity")
-      : lockedTooth
-        ? t("record.toothLabel", { label: `${target} · ${toothName(target)}` })
-        : `${target} — ${toothName(target)} (${t(`quadrantLabels.${target[0]}`, { defaultValue: target[0] })})`;
+      : `${target} — ${t(`toothNames.${target[1]}`, { defaultValue: target[1] })} (${t(`quadrantLabels.${target[0]}`, { defaultValue: target[0] })})`;
 
-  const openManage = () => router.push("/statuses");
   const readOnly = !canSave;
 
   if (!data) {
@@ -149,7 +144,13 @@ export default function AddRecordModal() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t("record.addTitle") }} />
+      <Stack.Screen
+        options={{
+          title: lockedTooth
+            ? toothTitle(lockedTooth, t)
+            : t("record.addTitle"),
+        }}
+      />
       <RecordFormLayout
         canSave={canSave}
         onSave={save}
@@ -162,15 +163,13 @@ export default function AddRecordModal() {
               : undefined
         }
       >
-        <TargetCard
-          label={t("record.binding")}
-          value={targetLabel}
-          onPress={
-            lockedTooth || readOnly
-              ? undefined
-              : () => setTargetPickerOpen(true)
-          }
-        />
+        {!lockedTooth && (
+          <TargetCard
+            label={t("record.binding")}
+            value={targetLabel}
+            onPress={readOnly ? undefined : () => setTargetPickerOpen(true)}
+          />
+        )}
 
         {isGeneral ? (
           <CategoryField
@@ -179,7 +178,6 @@ export default function AddRecordModal() {
             onChange={setProcedureType}
             maps={globalCategoryMaps}
             disabled={readOnly}
-            onManage={openManage}
           />
         ) : (
           <RecordTypeField
@@ -190,27 +188,26 @@ export default function AddRecordModal() {
             otherEvents={data.teeth[target]?.events ?? []}
             date={date === openedAt ? new Date() : date}
             disabled={readOnly}
-            onManage={openManage}
           />
         )}
 
-        <DateCard
-          label={t("record.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={readOnly}
-        />
-
-        <FormCard title={t("common.details")}>
+        <FormCard>
+          <DateRow
+            label={t("record.dateLabel")}
+            date={date}
+            onChange={setDate}
+            disabled={readOnly}
+          />
           {isGeneral && (
-            <FormInput
+            <TextField
+              containerStyle={styles.title}
               placeholder={t("record.titlePlaceholderGlobal")}
               value={title}
               onChangeText={setTitle}
               editable={!readOnly}
             />
           )}
-          <FormInput
+          <TextField
             placeholder={t("record.notesPlaceholder")}
             value={notes}
             onChangeText={setNotes}
@@ -232,3 +229,7 @@ export default function AddRecordModal() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  title: { marginBottom: 10 },
+});

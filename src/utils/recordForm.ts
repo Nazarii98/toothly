@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { StatusMaps } from "../types";
+import type { StatusMaps, ToothId } from "../types";
 
 /** Route params may arrive repeated (`?id=1&id=2`) or be missing entirely. */
 export function firstParam(value: string | string[] | undefined): string {
@@ -67,4 +67,10 @@ export function pickOffered<T extends string | undefined>(
   return chosen !== undefined && maps.options.some(([id]) => id === chosen)
     ? chosen
     : fallback;
+}
+
+/** Header of the forms that belong to one tooth: "Tooth 47 · Second molar". */
+export function toothTitle(toothId: ToothId, t: TFunction): string {
+  const name = t(`toothNames.${toothId[1]}`, { defaultValue: "" });
+  return [`${t("common.tooth")} ${toothId}`, name].filter(Boolean).join(" · ");
 }

@@ -1,12 +1,5 @@
-import React, { useEffect, useState } from "react";
-import {
-  Alert,
-  Platform,
-  Pressable,
-  Share,
-  StyleSheet,
-  Text,
-} from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../../theme";
 import { useBusy } from "../../hooks/useBusy";
@@ -20,9 +13,9 @@ import {
   exportJsonFile,
 } from "../../utils/profileExportFile";
 import { EXPORT_VERSION } from "../../utils/profileImport";
-import { GlassModal } from "../GlassModal";
+import { Sheet } from "../Sheet";
+import { SheetButton } from "../SheetButton";
 import { PasswordInput } from "../PasswordInput";
-import { ModalActions } from "./ModalActions";
 
 type Props = {
   /** The modal is open while a profile is set. */
@@ -35,23 +28,35 @@ export function ExportProfileModal({ profile, onClose }: Props) {
   const { colors } = useAppTheme();
   const [password, setPassword] = useState("");
   const [busy, run] = useBusy();
+  const secret = password.trim();
 
   // A file can be left behind if the app was closed while sharing.
   useEffect(cleanUpExportFiles, []);
 
-  const close = () => {
-    setPassword("");
-    onClose();
-  };
+  // Every opening starts without a password. It is not cleared on closing, so
+  // that the content does not jump while the sheet slides away.
+  const visible = !!profile;
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setPassword("");
+  }
 
-  const buildJson = async (target: Profile, date: Date): Promise<string> => {
+  const openId = useRef<string | null>(null);
+  useEffect(() => {
+    openId.current = profile?.id ?? null;
+    return () => {
+      openId.current = null;
+    };
+  }, [profile?.id]);
+
+  const buildJson = async (target: Profile): Promise<string> => {
     const payload: ExportedProfile = {
       version: EXPORT_VERSION,
       profileName: target.name,
-      exportedAt: date.toISOString(),
+      exportedAt: new Date().toISOString(),
       data: await loadDataForProfile(target.id),
     };
-    const secret = password.trim();
     return secret
       ? JSON.stringify({
           version: 1,
@@ -61,45 +66,36 @@ export function ExportProfileModal({ profile, onClose }: Props) {
       : JSON.stringify(payload, null, 2);
   };
 
-  const share = async (target: Profile, json: string, asText: boolean) => {
-    if (asText) {
-      const title = t(
-        password.trim()
-          ? "profiles.exportedTitleEncrypted"
-          : "profiles.exportedTitle",
-        { name: target.name },
-      );
-      const result = await Share.share({ message: json, title });
-      if (result.action !== Share.dismissedAction) close();
-      return;
-    }
+  const saveFile = async (target: Profile, json: string) => {
     const file = exportFileName(target.name, new Date());
     if (!(await exportJsonFile(file, json))) return;
-    close();
+    onClose();
     // The Android folder picker gives no confirmation of its own.
     if (Platform.OS === "android") {
       Alert.alert(t("common.done"), t("profiles.exportSaved", { file }));
     }
   };
 
-  const doExport = (asText: boolean) =>
+  const save = () =>
     run(async () => {
       if (!profile) return;
       const showError = () =>
         Alert.alert(t("common.error"), t("profiles.exportError"));
       try {
-        const json = await buildJson(profile, new Date());
+        const json = await buildJson(profile);
+        // The sheet was closed while the records were loading.
+        if (openId.current !== profile.id) return;
         // Not awaited: iOS does not always report a cancelled share, and the
         // modal must not stay busy because of that.
-        share(profile, json, asText).catch(showError);
+        saveFile(profile, json).catch(showError);
       } catch {
-        showError();
+        if (openId.current === profile.id) showError();
       }
     });
 
-  const handleExport = (asText: boolean) => {
-    if (password.trim()) {
-      doExport(asText);
+  const handleSave = () => {
+    if (secret) {
+      save();
       return;
     }
     Alert.alert(
@@ -110,60 +106,45 @@ export function ExportProfileModal({ profile, onClose }: Props) {
         {
           text: t("profiles.exportUnencryptedConfirm"),
           style: "destructive",
-          onPress: () => doExport(asText),
+          onPress: save,
         },
       ],
     );
   };
 
   return (
-    <GlassModal visible={!!profile} onClose={close} cardStyle={styles.card}>
-      <Text
-        style={[styles.title, { color: colors.text }]}
-        accessibilityRole="header"
-      >
-        {t("profiles.exportTitle")}
-      </Text>
-      <Text style={[styles.hint, { color: colors.textTertiary }]}>
-        {t("profiles.exportHint")}
-      </Text>
-      <PasswordInput
-        kind="none"
-        containerStyle={styles.password}
-        placeholder={t("profiles.exportPasswordPlaceholder")}
-        value={password}
-        onChangeText={setPassword}
-      />
-      {!!password.trim() && (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={t("profiles.exportTitle")}
+    >
+      <View style={styles.content}>
         <Text style={[styles.hint, { color: colors.textSecondary }]}>
-          {t("profiles.exportPasswordHint")}
+          {t("profiles.exportHint")}
         </Text>
-      )}
-      <Pressable
-        onPress={() => handleExport(true)}
-        disabled={busy}
-        style={styles.asText}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.asTextLabel, { color: colors.accent }]}>
-          {t("profiles.exportAsText")}
-        </Text>
-      </Pressable>
-      <ModalActions
-        confirmLabel={t("profiles.exportButton")}
-        busy={busy}
-        onCancel={close}
-        onConfirm={() => handleExport(false)}
-      />
-    </GlassModal>
+        <PasswordInput
+          kind="none"
+          placeholder={t("profiles.exportPasswordPlaceholder")}
+          value={password}
+          onChangeText={setPassword}
+          editable={!busy}
+        />
+        {!!secret && (
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            {t("profiles.exportPasswordHint")}
+          </Text>
+        )}
+        <SheetButton
+          label={t("profiles.exportButton")}
+          busy={busy}
+          onPress={handleSave}
+        />
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 20, maxHeight: "80%" },
-  title: { fontSize: 18, fontWeight: "700", marginBottom: 4 },
-  hint: { fontSize: 13, marginBottom: 12 },
-  password: { borderRadius: 16, marginBottom: 12 },
-  asText: { alignSelf: "flex-start", paddingVertical: 12, marginBottom: 4 },
-  asTextLabel: { fontSize: 15, fontWeight: "600" },
+  content: { paddingHorizontal: 20, gap: 14 },
+  hint: { fontSize: 15, lineHeight: 21, marginHorizontal: 4 },
 });

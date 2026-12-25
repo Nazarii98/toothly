@@ -1,16 +1,16 @@
 import React, { useState } from "react";
-import { Alert } from "react-native";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Alert, StyleSheet } from "react-native";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { CategoryField } from "../src/components/CategoryField";
 import {
-  DateCard,
+  DateRow,
   DeleteButton,
   FormCard,
-  FormInput,
   RecordFormLayout,
   RecordPlaceholder,
 } from "../src/components/RecordForm";
+import { TextField } from "../src/components/TextField";
 import { useProfileData } from "../src/hooks/useProfileData";
 import { useUnsavedChangesGuard } from "../src/hooks/useUnsavedChangesGuard";
 import {
@@ -61,7 +61,6 @@ function EditGlobalForm({
   deleted: boolean;
 }) {
   const { t } = useTranslation();
-  const router = useRouter();
   const { data, canEdit, globalCategoryMaps } = useProfileData();
 
   const initialNotes = initial.notes ?? "";
@@ -71,7 +70,7 @@ function EditGlobalForm({
   const [chosenType, setType] = useState(initial.type);
   const [date, setDate] = useState(initialDate);
 
-  // The procedure's own type stays valid even when archived and not offered.
+  // The procedure's own type stays valid even when not offered.
   const type = pickOffered(globalCategoryMaps, chosenType, initial.type);
 
   const canSave = canEdit && !deleted;
@@ -140,6 +139,14 @@ function EditGlobalForm({
       <Stack.Screen
         options={{
           title: readOnly ? t("global.viewTitle") : t("global.editTitle"),
+          headerRight: canSave
+            ? () => (
+                <DeleteButton
+                  label={t("global.deleteProcedure")}
+                  onPress={handleDelete}
+                />
+              )
+            : undefined,
         }}
       />
       <RecordFormLayout canSave={canSave} onSave={save} notice={notice}>
@@ -149,24 +156,23 @@ function EditGlobalForm({
           onChange={changeType}
           maps={globalCategoryMaps}
           disabled={!canSave}
-          onManage={() => router.push("/statuses")}
         />
 
-        <DateCard
-          label={t("global.dateLabel")}
-          date={date}
-          onChange={setDate}
-          disabled={!canSave}
-        />
-
-        <FormCard title={t("common.details")}>
-          <FormInput
+        <FormCard>
+          <DateRow
+            label={t("global.dateLabel")}
+            date={date}
+            onChange={setDate}
+            disabled={!canSave}
+          />
+          <TextField
+            containerStyle={styles.title}
             placeholder={t("global.titlePlaceholder")}
             value={title}
             onChangeText={setTitle}
             editable={!readOnly}
           />
-          <FormInput
+          <TextField
             placeholder={t("global.notesPlaceholder")}
             value={notes}
             onChangeText={setNotes}
@@ -174,14 +180,11 @@ function EditGlobalForm({
             multiline
           />
         </FormCard>
-
-        {canSave && (
-          <DeleteButton
-            label={t("global.deleteProcedure")}
-            onPress={handleDelete}
-          />
-        )}
       </RecordFormLayout>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  title: { marginBottom: 10 },
+});
